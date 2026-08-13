@@ -422,6 +422,20 @@ pnpm verify:live
 `pnpm smoke` has the same two prerequisites. Both fail with an instruction
 rather than a stack trace when the backend is down.
 
+### `pnpm verify:extension`
+
+The extension is the one artifact nothing else exercises — no test loads it,
+and the backend suites never touch it. It shipped once with every `VITE_*`
+variable undefined (Vite's `envDir` defaults to the _package_ directory, which
+has no `.env`), so sign-in was silently disabled in the real product while every
+backend check stayed green.
+
+This asserts the manifest's file references resolve, that each `VITE_*` variable
+has a **value** and not just a name, and — by decoding every JWT in the bundle
+rather than grepping for strings — that nothing but the anon key ships.
+
+Needs no credentials, so run it after every `pnpm build`.
+
 - `body_profiles` is **append-only** (no update policy). Keeping past scans means measurements can be re-derived when the fit math improves, without asking anyone to re-photograph themselves.
 - `pose_world_landmarks` is what measurements come from. The normalised `pose_landmarks` are kept for debugging but are **unsafe to measure from** — x and y are normalised against different denominators, so distances are skewed by aspect ratio.
 - The backend uses the **service-role key, which bypasses every RLS policy**. Authorization is therefore also the route handlers' job.
