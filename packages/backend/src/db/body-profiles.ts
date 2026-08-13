@@ -54,16 +54,22 @@ export async function saveBodyProfile(
   // user_id anyway, but the reason it must not be written is the design one:
   // there is no account to own it yet.
   if (hasSupabaseCredentials && !isAnonymous(profile.userId)) {
-    const { error } = await getSupabase().from('body_profiles').upsert({
-      id: profile.id,
-      user_id: profile.userId,
-      height_cm: profile.heightCm,
-      pose_landmarks: profile.poseLandmarks,
-      pose_world_landmarks: profile.poseWorldLandmarks,
-      measurements: profile.measurements,
-      youcam_file_id: profile.youcamFileId,
-      youcam_file_expires_at: profile.youcamFileExpiresAt,
-    });
+    const { error } = await getSupabase()
+      .from('body_profiles')
+      .upsert({
+        id: profile.id,
+        user_id: profile.userId,
+        height_cm: profile.heightCm,
+        pose_landmarks: profile.poseLandmarks,
+        pose_world_landmarks: profile.poseWorldLandmarks,
+        measurements: profile.measurements,
+        youcam_file_id: profile.youcamFileId,
+        youcam_file_expires_at: profile.youcamFileExpiresAt,
+        // The idempotency key for anonymous-profile migration. Omitting it left
+        // the column null, which quietly disabled the unique index that stops a
+        // replayed scan from being inserted twice.
+        client_profile_id: profile.clientProfileId ?? null,
+      });
 
     if (error) throw new Error(`Failed to save body profile: ${error.message}`);
   }

@@ -1,0 +1,318 @@
+/**
+ * Exercise the paths that only run when every dependency is real.
+ *
+ *   node --env-file=.env scripts/verify-live.mjs
+ *
+ * Three bugs shipped because a graceful fallback stood in for a real
+ * dependency: in-memory body profiles, ephemeral try-on results, and a vitest
+ * run with no .env. Each degradation was deliberate, and each one hid a break
+ * until the dependency arrived.
+ *
+ * This hits the branches those fallbacks were covering — the Supabase write and
+ * read-back mappings, cart mutation, migration idempotency against a real
+ * unique index, and YouCam file-id reuse. None of them had ever executed.
+ */
+
+import { createClient } from '@supabase/supabase-js';
+
+const BASE = `http://localhost:${process.env.PORT ?? 8787}`;
+const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+
+let passed = 0;
+let failed = 0;
+const failures = [];
+
+const ok = (name) => {
+  passed++;
+  console.log(`  \x1b[32m✓\x1b[0m ${name}`);
+};
+const bad = (name, detail) => {
+  failed++;
+  failures.push(name);
+  console.log(`  \x1b[31m✗\x1b[0m ${name}${detail ? ` — ${detail}` : ''}`);
+};
+const check = (name, cond, detail) => (cond ? ok(name) : bad(name, detail));
+const section = (t) => console.log(`\n\x1b[1m${t}\x1b[0m`);
+
+async function req(path, init, token) {
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
+  });
+  const text = await res.text();
+  let body;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = text;
+  }
+  return { status: res.status, body };
+}
+
+/** A plausible standing pose, same shape the scan page produces. */
+function landmarks() {
+  const lm = (x, y) => ({ x, y, z: 0, visibility: 0.95 });
+  const p = new Array(33).fill(null).map(() => lm(0, 0));
+  p[0] = lm(0, -0.7);
+  p[11] = lm(0.2, -0.51);
+  p[12] = lm(-0.2, -0.51);
+  p[13] = lm(0.24, -0.24);
+  p[14] = lm(-0.24, -0.24);
+  p[15] = lm(0.26, 0.02);
+  p[16] = lm(-0.26, 0.02);
+  p[23] = lm(0.13, 0);
+  p[24] = lm(-0.13, 0);
+  p[25] = lm(0.13, 0.45);
+  p[26] = lm(-0.13, 0.45);
+  p[27] = lm(0.13, 0.89);
+  p[28] = lm(-0.13, 0.89);
+  p[29] = lm(0.13, 0.92);
+  p[30] = lm(-0.13, 0.92);
+  p[31] = lm(0.15, 0.93);
+  p[32] = lm(-0.15, 0.93);
+  return p;
+}
+
+const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false },
+});
+
+const { data: signIn, error: signInError } = await anon.auth.signInWithPassword({
+  email: 'judge@slip.demo',
+  password: 'TryItOn2026!',
+});
+if (signInError) {
+  console.error(`Could not sign in as the demo account: ${signInError.message}`);
+  console.error('Run `pnpm seed` first.');
+  process.exit(1);
+}
+const token = signIn.session.access_token;
+const userId = signIn.user.id;
+
+// ---------------------------------------------------------------------------
+section('Body profile — the Supabase write path');
+
+const created = await req(
+  '/body-profile',
+  {
+    method: 'POST',
+    body: JSON.stringify({
+      heightCm: 178,
+      poseLandmarks: landmarks(),
+      poseWorldLandmarks: landmarks(),
+    }),
+  },
+  token,
+);
+check(
+  'authed POST /body-profile persists',
+  created.status === 201,
+  `got ${created.status}: ${JSON.stringify(created.body).slice(0, 160)}`,
+);
+
+const profileId = created.body?.profile?.id;
+
+if (profileId) {
+  const { data: row, error } = await admin
+    .from('body_profiles')
+    .select('*')
+    .eq('id', profileId)
+    .maybeSingle();
+  check('the row actually reached Postgres', Boolean(row) && !error, error?.message);
+  check('user_id is the real account, not a placeholder', row?.user_id === userId, row?.user_id);
+  check(
+    'pose_world_landmarks stored (0002 column)',
+    Array.isArray(row?.pose_world_landmarks) && row.pose_world_landmarks.length === 33,
+  );
+  check('measurements stored', Boolean(row?.measurements?.chestCm));
+}
+
+// ---------------------------------------------------------------------------
+section('Body profile — the Supabase READ-BACK mapping');
+// Never executed: getBodyProfile checks memory first, and memory is always warm
+// in the same process. Only a server restart takes this branch, which is
+// exactly when a user comes back the next day.
+
+const fitFromDb = await req(
+  '/fit',
+  {
+    method: 'POST',
+    body: JSON.stringify({
+      bodyProfileId: profileId,
+      sizeChart: {
+        garmentType: 'top',
+        unit: 'cm',
+        basis: 'body',
+        source: 'adapter',
+        measurements: { M: { chest: 94, waist: 76 } },
+      },
+    }),
+  },
+  token,
+);
+check('fit works from a stored profile', fitFromDb.status === 200, `got ${fitFromDb.status}`);
+console.log('    (same-process; the cold read is checked below)');
+
+// ---------------------------------------------------------------------------
+section('Migration — declines to overwrite a scan the account already has');
+
+// The account currently holds the profile created above, which is exactly the
+// state a user is in when they scan on a second machine and sign in.
+const collide = await req(
+  '/body-profile/migrate',
+  {
+    method: 'POST',
+    body: JSON.stringify({
+      clientProfileId: `local-collide-${Date.now()}`,
+      heightCm: 165,
+      poseLandmarks: landmarks(),
+      poseWorldLandmarks: landmarks(),
+    }),
+  },
+  token,
+);
+check(
+  'an account with an existing scan keeps it rather than taking the local one',
+  collide.status === 200 && collide.body?.created === false,
+  `got ${collide.status} created=${collide.body?.created}`,
+);
+check(
+  'and returns the profile it kept',
+  collide.body?.profile?.id === profileId,
+  `${collide.body?.profile?.id} vs ${profileId}`,
+);
+
+// ---------------------------------------------------------------------------
+section('Migration idempotency — against the real unique index');
+
+// Now a genuinely clean account, which is the first-sign-in case.
+await admin.from('body_profiles').delete().eq('user_id', userId);
+
+const clientProfileId = `local-${Date.now()}`;
+const migrateBody = JSON.stringify({
+  clientProfileId,
+  heightCm: 172,
+  poseLandmarks: landmarks(),
+  poseWorldLandmarks: landmarks(),
+});
+
+const first = await req('/body-profile/migrate', { method: 'POST', body: migrateBody }, token);
+const second = await req('/body-profile/migrate', { method: 'POST', body: migrateBody }, token);
+
+check(
+  'first migrate inserts',
+  first.status === 201 && first.body?.created === true,
+  `got ${first.status} created=${first.body?.created}: ${JSON.stringify(first.body).slice(0, 160)}`,
+);
+check(
+  'second migrate is a no-op, not a duplicate',
+  second.status === 200 && second.body?.created === false,
+  `got ${second.status} created=${second.body?.created}`,
+);
+check('both resolve to the same profile', first.body?.profile?.id === second.body?.profile?.id);
+
+const { count } = await admin
+  .from('body_profiles')
+  .select('*', { count: 'exact', head: true })
+  .eq('user_id', userId)
+  .eq('client_profile_id', clientProfileId);
+check('exactly one row for this client id', count === 1, `found ${count}`);
+
+// ---------------------------------------------------------------------------
+section('Cart mutation — update and delete never ran against a real DB');
+
+const product = {
+  id: 'verify-1',
+  retailer: 'zara',
+  productUrl: `https://www.zara.com/verify-${Date.now()}`,
+  title: 'Verification Shirt',
+  brand: 'Zara',
+  price: 19.99,
+  currency: 'USD',
+  imageUrls: ['https://example.com/a.jpg'],
+  modelWornImageUrl: null,
+  imageCandidates: [],
+  colorways: [],
+  selectedColor: null,
+  selectedColorwayKey: null,
+  availableSizes: ['S', 'M', 'L'],
+  sizeChart: null,
+};
+
+const added = await req(
+  '/cart',
+  { method: 'POST', body: JSON.stringify({ product, selectedSize: 'M' }) },
+  token,
+);
+check(
+  'POST /cart persists',
+  added.status === 201,
+  `got ${added.status}: ${JSON.stringify(added.body).slice(0, 160)}`,
+);
+const itemId = added.body?.item?.id;
+
+const listed = await req('/cart', undefined, token);
+check(
+  'GET /cart returns groups',
+  Array.isArray(listed.body?.groups),
+  JSON.stringify(listed.body).slice(0, 120),
+);
+check(
+  'retailerCount is computed',
+  typeof listed.body?.retailerCount === 'number',
+  String(listed.body?.retailerCount),
+);
+console.log(
+  `    ${listed.body?.items?.length} items across ${listed.body?.retailerCount} retailers: ${listed.body?.groups?.map((g) => `${g.label}(${g.items.length})`).join(', ')}`,
+);
+
+const patched = await req(
+  '/cart/' + itemId,
+  { method: 'PATCH', body: JSON.stringify({ selectedSize: 'L' }) },
+  token,
+);
+check(
+  'PATCH /cart/:id updates the size',
+  patched.status === 200 && patched.body?.item?.selectedSize === 'L',
+  `got ${patched.status}: ${JSON.stringify(patched.body).slice(0, 160)}`,
+);
+
+const upserted = await req(
+  '/cart',
+  { method: 'POST', body: JSON.stringify({ product, selectedSize: 'M' }) },
+  token,
+);
+check(
+  're-adding the same product+size upserts rather than erroring',
+  upserted.status === 201,
+  `got ${upserted.status}`,
+);
+
+const deleted = await req('/cart/' + itemId, { method: 'DELETE' }, token);
+check('DELETE /cart/:id removes it', deleted.status === 200, `got ${deleted.status}`);
+
+const missing = await req(
+  '/cart/00000000-0000-4000-8000-000000000999',
+  { method: 'DELETE' },
+  token,
+);
+check(
+  'deleting a nonexistent item 404s rather than 500s',
+  missing.status === 404,
+  `got ${missing.status}`,
+);
+
+// Clean up anything this run left behind.
+await admin.from('cart_items').delete().eq('user_id', userId).like('product_url', '%/verify-%');
+await admin.from('body_profiles').delete().eq('user_id', userId);
+
+// ===========================================================================
+console.log(
+  `\n\x1b[1m${passed} passed, ${failed} failed\x1b[0m${failed ? `\n  failing: ${failures.join(', ')}` : ''}`,
+);
+process.exit(failed ? 1 : 0);

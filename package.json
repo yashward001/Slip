@@ -21,7 +21,8 @@
     "clean": "rm -rf packages/*/dist packages/*/.tsbuildinfo packages/extension/dist",
     "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
     "test": "pnpm run build:shared && pnpm -r run test",
-    "seed": "node --env-file-if-exists=.env scripts/seed-demo.mjs"
+    "seed": "node --env-file-if-exists=.env scripts/seed-demo.mjs",
+    "verify:live": "node --env-file-if-exists=.env scripts/verify-live.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

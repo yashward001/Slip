@@ -398,6 +398,18 @@ SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… SUPABASE_ANON_KEY=… pnpm test
 Without those variables the RLS suite **skips loudly** rather than passing
 vacuously — a green run with no database is not evidence of isolation.
 
+### `pnpm verify:live`
+
+Three bugs shipped because a graceful fallback stood in for a real dependency:
+in-memory body profiles, ephemeral try-on results, and a vitest run with no
+`.env`. Each degradation was deliberate and each one hid a break until the
+dependency arrived — so the branches those fallbacks were covering had never
+executed.
+
+`pnpm verify:live` runs them against a live database: the Supabase write and
+read-back mappings, both migration branches against the real unique index, and
+cart update/delete. It needs a running backend and a seeded demo account.
+
 - `body_profiles` is **append-only** (no update policy). Keeping past scans means measurements can be re-derived when the fit math improves, without asking anyone to re-photograph themselves.
 - `pose_world_landmarks` is what measurements come from. The normalised `pose_landmarks` are kept for debugging but are **unsafe to measure from** — x and y are normalised against different denominators, so distances are skewed by aspect ratio.
 - The backend uses the **service-role key, which bypasses every RLS policy**. Authorization is therefore also the route handlers' job.
