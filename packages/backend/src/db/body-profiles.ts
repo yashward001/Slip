@@ -26,6 +26,21 @@ export interface StoredBodyProfile extends BodyProfile {
   tryOnPortraitContentType?: string;
 }
 
+/**
+ * Owner id for a scan taken before sign-in.
+ *
+ * Not a UUID, and deliberately so — it must never reach Postgres, where
+ * `user_id` is a uuid with a foreign key to `profiles`. An anonymous scan
+ * lives in this process's memory and the extension's `chrome.storage.local`,
+ * and is replayed into the database only once there is a real account to own
+ * it. See `migrateLocalProfile`.
+ */
+export const ANONYMOUS_USER_ID = 'anonymous';
+
+export function isAnonymous(userId: string): boolean {
+  return userId === ANONYMOUS_USER_ID;
+}
+
 const memory = new Map<string, StoredBodyProfile>();
 
 export async function saveBodyProfile(
@@ -35,7 +50,10 @@ export async function saveBodyProfile(
   if (clientProfileId) profile.clientProfileId = clientProfileId;
   memory.set(profile.id, profile);
 
-  if (hasSupabaseCredentials) {
+  // A signed-out scan stays in memory. Writing it would fail the uuid cast on
+  // user_id anyway, but the reason it must not be written is the design one:
+  // there is no account to own it yet.
+  if (hasSupabaseCredentials && !isAnonymous(profile.userId)) {
     const { error } = await getSupabase().from('body_profiles').upsert({
       id: profile.id,
       user_id: profile.userId,
@@ -91,7 +109,9 @@ export async function saveYouCamFileRef(profileId: string, ref: PersonFileRef): 
     cached.youcamFileExpiresAt = ref.expiresAt;
   }
 
-  if (hasSupabaseCredentials) {
+  // Same rule as saveBodyProfile: an anonymous profile has no database row to
+  // update, and its file reference lives alongside it in memory.
+  if (hasSupabaseCredentials && cached && !isAnonymous(cached.userId)) {
     const { error } = await getSupabase()
       .from('body_profiles')
       .update({ youcam_file_id: ref.fileId, youcam_file_expires_at: ref.expiresAt })
@@ -207,7 +227,7 @@ export async function migrateLocalProfile(
 async function listProfilesForUser(
   userId: string,
 ): Promise<Array<{ id: string; clientProfileId: string | null }>> {
-  if (!hasSupabaseCredentials) {
+  if (!hasSupabaseCredentials || isAnonymous(userId)) {
     return [...memory.values()]
       .filter((profile) => profile.userId === userId)
       .map((profile) => ({ id: profile.id, clientProfileId: profile.clientProfileId ?? null }));

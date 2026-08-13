@@ -7,7 +7,7 @@ import {
   type MigrateBodyProfileResponse,
 } from '@slip/shared';
 import { badRequest, errorResponse } from '../lib/errors.js';
-import { migrateLocalProfile, saveBodyProfile } from '../db/body-profiles.js';
+import { ANONYMOUS_USER_ID, migrateLocalProfile, saveBodyProfile } from '../db/body-profiles.js';
 import { currentUser, requireAuth } from '../lib/auth.js';
 import { MAX_HEIGHT_CM, MIN_HEIGHT_CM } from '@slip/shared';
 
@@ -28,9 +28,6 @@ const landmarkSchema = z.object({
   z: z.number(),
   visibility: z.number(),
 });
-
-/** Placeholder owner for a scan taken before sign-in. */
-export const ANONYMOUS_USER_ID = 'anonymous';
 
 const createSchema = z.object({
   heightCm: z.number().min(MIN_HEIGHT_CM).max(MAX_HEIGHT_CM),
