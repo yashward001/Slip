@@ -1,52 +1,71 @@
-import { resolveAdapterForUrl } from '@slip/shared';
+import { extractProduct, matchesProductPage, resolveAdapterForUrl } from '@slip/shared';
 import { onMessage, sendToRuntime } from '../lib/messages.js';
 
 /**
  * Content script.
  *
- * The thin end of the system: it scrapes the DOM and forwards what it finds.
- * No API keys, no fit math, no network calls to anything but our own backend
- * (and even that goes through the side panel). Scraping logic itself lives in
- * `@slip/shared/adapters` so the backend can reuse it.
+ * The thin end of the system: it runs the extraction pipeline and forwards
+ * what it finds. No API keys, no fit math, no calls to our backend — the side
+ * panel owns those.
+ *
+ * The one network call made here is a retailer's *own* endpoint (Zara's
+ * measure guide), which has to run in this context because it needs to be
+ * same-origin and carry the user's existing session. The backend has neither.
  */
 
-/** Re-scan the page and broadcast whatever the adapter finds. */
-function scan(): void {
-  const adapter = resolveAdapterForUrl(location.href);
+let scanning = false;
 
-  // Null means an unsupported retailer. The manifest's content-script matches
-  // are generated from the same registry, so this should be rare — but a
-  // redirect can land us somewhere unclaimed.
-  if (!adapter) {
-    sendToRuntime({ type: 'PRODUCT_CLEARED' });
-    return;
-  }
+/** Run the tiered extraction and broadcast the result. */
+async function scan(): Promise<void> {
+  // A MutationObserver on a retailer SPA fires constantly; without this a
+  // slow tier-2 fetch would pile up behind every DOM change.
+  if (scanning) return;
+  scanning = true;
 
-  if (!adapter.matchesProductPage(document)) {
-    sendToRuntime({ type: 'PRODUCT_CLEARED' });
-    return;
-  }
+  try {
+    const adapter = resolveAdapterForUrl(location.href);
 
-  const product = adapter.extractProduct(document);
-  if (!product) {
-    sendToRuntime({ type: 'PRODUCT_CLEARED' });
-    return;
-  }
+    // Tier 1 is retailer-agnostic, so an unclaimed host still gets a real
+    // check — publishing a ProductGroup is enough to count as a product page.
+    if (!matchesProductPage(document, adapter)) {
+      sendToRuntime({ type: 'PRODUCT_CLEARED' });
+      return;
+    }
 
-  sendToRuntime({ type: 'PRODUCT_DETECTED', product, adapterId: adapter.id });
+    const { product, trace } = await extractProduct(document, location.href);
 
-  const sizeChart = adapter.extractSizeChart(document);
-  if (sizeChart) {
-    sendToRuntime({ type: 'SIZE_CHART_FOUND', sizeChart });
-  } else {
-    // The LLM fallback path. TODO(content): narrow this to the region likely to
-    // hold the chart instead of shipping the whole body — /parse-size-chart
-    // caps the payload at 500KB and the LLM call is the expensive one.
+    if (!product) {
+      // No ProductGroup at all — hand the page to the LLM fallback rather than
+      // giving up, since some retailers publish no structured data.
+      sendToRuntime({
+        type: 'SIZE_CHART_MISSING',
+        html: document.body.innerHTML.slice(0, 400_000),
+        productUrl: location.href,
+      });
+      sendToRuntime({ type: 'PRODUCT_CLEARED' });
+      return;
+    }
+
     sendToRuntime({
-      type: 'SIZE_CHART_MISSING',
-      html: document.body.innerHTML.slice(0, 400_000),
-      productUrl: location.href,
+      type: 'PRODUCT_DETECTED',
+      product,
+      adapterId: trace.adapterId ?? 'generic',
     });
+
+    if (product.sizeChart) {
+      sendToRuntime({ type: 'SIZE_CHART_FOUND', sizeChart: product.sizeChart });
+    } else {
+      // Tier 3. TODO(content): narrow this to the region likely to hold the
+      // chart — /parse-size-chart caps the payload at 500KB and the LLM call
+      // is the expensive one.
+      sendToRuntime({
+        type: 'SIZE_CHART_MISSING',
+        html: document.body.innerHTML.slice(0, 400_000),
+        productUrl: location.href,
+      });
+    }
+  } finally {
+    scanning = false;
   }
 }
 
@@ -54,7 +73,7 @@ onMessage((message) => {
   switch (message.type) {
     case 'REQUEST_RESCAN':
     case 'REQUEST_SIZE_CHART':
-      scan();
+      void scan();
       break;
     case 'HIGHLIGHT_SIZE':
       // TODO(content): reflect the panel's size selection on the page itself.
@@ -70,9 +89,9 @@ let lastUrl = location.href;
 const observer = new MutationObserver(() => {
   if (location.href !== lastUrl) {
     lastUrl = location.href;
-    scan();
+    void scan();
   }
 });
 observer.observe(document.body, { childList: true, subtree: true });
 
-scan();
+void scan();

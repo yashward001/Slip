@@ -4,7 +4,7 @@ Cross-site virtual try-on and fit estimation.
 
 A browser extension detects when you're on a clothing product page at a supported retailer, scrapes the garment and its size chart, and lets you try it on your own body via YouCam's Apparel VTO API. It also estimates whether a given size will actually fit, using a body profile built from a photo — MediaPipe Pose landmarks scaled by the one real measurement you type in, your height. Anything you like goes into a universal cart that spans retailers and syncs to the mobile app.
 
-> **Status.** The YouCam client, the fit engine, and the scan flow are real. The retailer adapters are still stubs (`extractProduct` returns `null`), and `/cart` is still mock-backed pending auth. Everything installs, typechecks, builds, and passes `pnpm smoke`.
+> **Status.** The YouCam client, the fit engine, the scan flow, and product extraction are real and verified end-to-end against the live API. `/cart` is still mock-backed pending auth. Everything installs, typechecks, builds, and passes `pnpm smoke` (26) and `pnpm test` (57).
 
 ## Architecture
 
@@ -25,6 +25,102 @@ mobile ─────┤        │  ├──► LLM chart parse (secret)
 
      all clients ──────► @slip/shared (types · fit engine · adapters)
 ```
+
+## Extraction is tiered, not per-retailer
+
+The biggest structural decision in the codebase. Product data comes from three
+tiers, and a retailer adapter owns none of them outright:
+
+| Tier  | What                                                 | Where                     |
+| ----- | ---------------------------------------------------- | ------------------------- |
+| **1** | schema.org JSON-LD — generic, retailer-agnostic      | `@slip/shared/extract`    |
+| **2** | Retailer enrichment, in practice only the size chart | `@slip/shared/adapters`   |
+| **3** | LLM parse of raw HTML                                | backend `services/llm.ts` |
+
+Tier 1 does the real work. H&M and Zara both publish a schema.org
+**`ProductGroup`** (not `Product` — the group is what carries `hasVariant`), as
+does much of e-commerce, so one correct parser covers far more ground than any
+number of bespoke scrapers. A new retailer costs a hostname entry, not a
+scraper, and an unsupported retailer works the moment it's granted a host
+permission.
+
+Variants are the cross product of colour and size, but **images attach to the
+colour**. So extraction groups by colourway, not variant: `Product.colorways`
+holds them all, and `imageUrls` / `availableSizes` / `modelWornImageUrl` are
+always resolved for `selectedColor`. Flattening 48 variants into one image list
+would mix three colourways and hand the try-on a garment the user isn't
+looking at.
+
+### Zara: real garment measurements, and a free answer to `basis`
+
+Zara serves per-size measurements from a REST endpoint —
+`/itxrest/4/catalog/store/{storeId}/product/{productId}/size-measure-guide` —
+so there's no DOM scraping and no modal to open. The response settles the one
+ambiguity that can _invert_ a fit verdict, structurally:
+
+```
+sizeGuideInfo    → body measurements → basis: 'body'
+measureGuideInfo → flat garment      → basis: 'garment'
+```
+
+We read that field and never infer basis from the numbers. Garment wins when
+both are present; `'unknown'` only when neither is.
+
+Two details worth knowing:
+
+- Measurements are keyed off `tableTitleZone`, never `zoneId` — the zone
+  letters are positional and mean different things on trousers than on tops.
+  Unmapped zones are logged loudly rather than dropped, so the first pair of
+  trousers we see tells us the names to add.
+- Flat charts publish girths as **half-measures** (chest S 56.0 / M 58.0 /
+  L 60.0 / XL 62.0 cm). Those are doubled at parse time so every chart leaves
+  the adapter as a circumference. This is per-measurement, not blanket —
+  doubling back width or sleeve length would be worse than not doubling at all.
+
+`storeId` and `productId` are derived from `window.zara.viewPayload`, never
+hardcoded; hardcoding would silently pin every user to the US catalogue and
+produce measurements for the wrong regional sizing. There's a documented US
+fallback that warns when it fires.
+
+This is also the one place a content script makes a network call. It has to:
+the request must be same-origin and carry the user's own session, which the
+backend has neither of. No Slip credential is involved — it's Zara's endpoint
+on Zara's page.
+
+Incidentally, `viewPayload.product.extraInfo` shows Zara already ships
+`isVirtualTryOnSupported` and `isSizeRecommender` on their own site. That
+validates the demand and sharpens the pitch: the interesting product isn't
+try-on at one retailer, it's try-on that follows you across all of them.
+
+### H&M: numeric sizing beats the chart anyway
+
+H&M's JSON-LD has no measurements and the size guide is a client-rendered
+modal. The adapter checks `__NEXT_DATA__` first, then a rendered table, and
+returns `null` if neither yields anything — it will not synthesise a chart.
+
+But for jeans it barely matters. H&M sizes are `"32/32"` — waist and inseam in
+inches — which states the intended body measurements _directly_, with no chart
+to scrape and no basis to resolve. `sizeChartFromNumericSizes` turns those
+labels into a chart tagged `source: 'derived-from-size-label'`, and the
+pipeline deliberately keeps it over a scraped one for bottoms.
+
+> The `__NEXT_DATA__` key path was not captured, so `findMeasurementTable`
+> searches the tree structurally rather than indexing a path we'd be guessing
+> at. Replace it with a direct path once a real payload is in hand.
+
+### Shein: registered, but no scraper
+
+Shein serves an anti-bot CAPTCHA to automated navigation, so its markup hasn't
+been mapped and no bypass was attempted. Writing selectors against markup
+nobody has seen produces a scraper that looks finished and silently returns
+nothing.
+
+This is a markup-knowledge gap, not a product one — a content script runs in
+the user's own session on a page they opened, which isn't bot traffic. So
+Shein keeps a registry entry with `hostnames` and no extraction logic:
+that's what generates the host permission, and tier 1 handles it like any
+other site. Deleting the file would leave Slip unable to run on Shein at all,
+which is strictly worse than running generically.
 
 ## Packages
 
@@ -137,7 +233,22 @@ The preview path accepts either and keeps working without Supabase. The saving p
 
 **Lower-body try-on will fail on much of our own target inventory.** The spec states that for `lower_body`, "only actual worn outfits are supported, not standalone product images." Zara, H&M, and Shein mostly publish flat product shots for bottoms.
 
-Handled explicitly rather than papered over: `RetailerAdapter.extractModelWornImage` looks for a worn shot, `resolveGarmentReference` prefers it and falls back to the flat shot, and if the category is `lower_body`/`full_body` with only a flat image available the request is refused **before a credit is spent**, with honest copy. The side panel can grey the button out for the same reason, since the rule is a pure function in `@slip/shared`.
+Handled explicitly rather than papered over. Images are **ranked with a
+confidence score** rather than picked, so the system knows the difference
+between "this is a model shot" and "this is the first image and might be one":
+
+- `extract/images.ts` scores each URL — explicit `model`/`outfit` tokens score
+  high, `packshot`/`flatlay`/`detail` score near zero, and a signal-free lead
+  image gets 0.6 because both H&M and Zara conventionally lead on-model.
+- `resolveGarmentReference` refuses `lower_body`/`full_body` when nothing
+  clears `MODEL_WORN_MIN_CONFIDENCE`, **before a credit is spent**, and reports
+  the failing score so the refusal is debuggable.
+- For `upper_body` a flat shot is allowed but returns a `warning`, so the UI
+  can set expectations instead of silently promising a good result.
+
+These are URL heuristics, not image classification — which is exactly why the
+output carries a confidence and a reason. An adapter with access to real
+image-type metadata should override them via `rankImages`.
 
 Other limitations:
 
@@ -182,10 +293,16 @@ Everything the math treats as a magic number is in `packages/shared/src/fit/cons
 
 Every stub carries a scoped `TODO(...)` tag.
 
-1. **`TODO(adapter)`** — `packages/shared/src/adapters/{zara,hm,shein}.ts`. The largest remaining gap: until these return real data, nothing detects a product. Write them against saved HTML fixtures. Don't forget `extractModelWornImage` — it decides whether lower-body try-on works at all.
-2. **`TODO(auth)` / `TODO(cart)`** — Supabase JWT middleware, then real cart queries.
-3. **`TODO(llm)`** — `services/llm.ts`, the size-chart fallback for the `resolveAdapter() === null` path.
-4. **Tune** the ease constants against real garments.
+1. **`TODO(auth)` / `TODO(cart)`** — Supabase JWT middleware, then real cart queries. The largest remaining gap.
+2. **Capture real fixtures.** The test fixtures are reconstructed from observed
+   shapes and values, not captured payloads — see the header comment in each.
+   Real captured JSON-LD would pin values as well as shape. Same for H&M's
+   `__NEXT_DATA__` path and Zara's bottoms zone names.
+3. **`TODO(extension)`** — surface the optional-permission opt-in so tier 1 can
+   run on unclaimed hosts.
+4. **`TODO(llm)`** — `services/llm.ts`, the tier-3 fallback.
+5. **`TODO(shein)`** — add `extractSizeChart` once markup is captured by hand.
+6. **Tune** the ease constants against real garments.
 
 ## Scaffold deviations
 

@@ -1,5 +1,6 @@
-import type { GarmentType, Product } from '../types/product.js';
+import type { GarmentType, ImageCandidate, Product } from '../types/product.js';
 import type { GarmentCategory, TryOnError } from '../types/vto.js';
+import { MODEL_WORN_MIN_CONFIDENCE } from '../extract/images.js';
 
 /**
  * Choosing which garment image to send as the VTO reference.
@@ -14,7 +15,7 @@ import type { GarmentCategory, TryOnError } from '../types/vto.js';
  * inventory. The honest response is to detect it before spending a credit and
  * say so plainly, rather than let the API fail opaquely a few seconds later.
  *
- * Pure and shared so the side panel can grey out the button for the same
+ * Pure and shared, so the side panel can grey out the button for exactly the
  * reason the backend would reject the request.
  */
 
@@ -26,6 +27,14 @@ export type GarmentReference =
       url: string;
       /** Which image we picked, for diagnostics. */
       kind: 'model_worn' | 'flat_product';
+      /** 0–1 that this really shows the garment worn. */
+      confidence: number;
+      /**
+       * Set when the request is allowed but looks likely to fail — an
+       * upper-body try-on against an image we suspect is a flat lay. The UI
+       * should warn rather than silently promise a result.
+       */
+      warning?: string;
     }
   | { ok: false; error: TryOnError };
 
@@ -40,36 +49,59 @@ const REQUIRES_WORN_IMAGE: ReadonlySet<GarmentCategory> = new Set<GarmentCategor
   'full_body',
 ]);
 
+/** The product fields this needs. Keeps callers from having to build a full Product. */
+export type GarmentImageSource = Pick<
+  Product,
+  'imageUrls' | 'modelWornImageUrl' | 'imageCandidates'
+>;
+
 /**
  * Pick the reference image for a try-on.
  *
- * A model-worn image is always preferred when present — it satisfies every
- * category and generally produces a better result even for upper body. The
- * flat product shot is the fallback, and is refused outright for categories
- * the vendor documents as worn-only.
+ * Prefers the highest-confidence model-worn candidate. For categories the
+ * vendor documents as worn-only, a candidate below
+ * `MODEL_WORN_MIN_CONFIDENCE` is refused outright rather than gambled on —
+ * a rejected task still costs a credit and several seconds of the user's
+ * attention, and the refusal message is more useful than the vendor's.
  */
 export function resolveGarmentReference(
-  product: Pick<Product, 'imageUrls' | 'modelWornImageUrl'>,
+  product: GarmentImageSource,
   category: GarmentCategory,
 ): GarmentReference {
+  const candidates: ImageCandidate[] = product.imageCandidates ?? [];
+  const best = candidates[0];
+  const requiresWorn = REQUIRES_WORN_IMAGE.has(category);
+
+  // Explicit model-worn URL wins — an adapter that set it had better signal
+  // than the generic ranker.
   if (product.modelWornImageUrl) {
-    return { ok: true, url: product.modelWornImageUrl, kind: 'model_worn' };
+    return {
+      ok: true,
+      url: product.modelWornImageUrl,
+      kind: 'model_worn',
+      confidence: best?.confidence ?? MODEL_WORN_MIN_CONFIDENCE,
+    };
   }
 
-  const flat = product.imageUrls[0];
-
-  if (REQUIRES_WORN_IMAGE.has(category)) {
+  if (requiresWorn) {
+    const confidence = best?.confidence ?? 0;
     return {
       ok: false,
       error: {
         code: 'lower_body_requires_worn_image',
-        message: `Category "${category}" requires a worn-outfit reference image; this page offers only a flat product shot.`,
+        message:
+          `Category "${category}" requires a worn-outfit reference image; the best candidate ` +
+          `scored ${confidence.toFixed(2)} (${best?.reason ?? 'no images'}), below the ` +
+          `${MODEL_WORN_MIN_CONFIDENCE} threshold.`,
         userMessage:
-          'This retailer only shows this piece laid flat, and try-on for bottoms needs a photo of it being worn. You can still check the fit estimate — just not the visual.',
+          'This retailer only shows this piece laid flat, and try-on for bottoms needs a photo ' +
+          'of it being worn. You can still check the fit estimate — just not the visual.',
         retryable: false,
       },
     };
   }
+
+  const flat = best?.url ?? product.imageUrls[0];
 
   if (!flat) {
     return {
@@ -83,7 +115,19 @@ export function resolveGarmentReference(
     };
   }
 
-  return { ok: true, url: flat, kind: 'flat_product' };
+  return {
+    ok: true,
+    url: flat,
+    kind: 'flat_product',
+    confidence: best?.confidence ?? 0,
+    ...(best && best.confidence < MODEL_WORN_MIN_CONFIDENCE
+      ? {
+          warning:
+            'This looks like a flat product photo rather than one on a model, so the try-on may ' +
+            'come out poorly.',
+        }
+      : {}),
+  };
 }
 
 /**

@@ -1,5 +1,7 @@
 export type {
   Product,
+  Colorway,
+  ImageCandidate,
   SizeChart,
   SizeMeasurements,
   GarmentType,

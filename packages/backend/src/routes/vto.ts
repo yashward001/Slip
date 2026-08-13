@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { GARMENT_CATEGORIES, resolveGarmentReference, type VtoResponse } from '@slip/shared';
+import {
+  GARMENT_CATEGORIES,
+  rankImages,
+  resolveGarmentReference,
+  type VtoResponse,
+} from '@slip/shared';
 import { badRequest, errorResponse, notFound } from '../lib/errors.js';
 import { getBodyProfile, saveYouCamFileRef } from '../db/body-profiles.js';
 import { isFileRefValid, createTryOnTask, uploadPersonImage } from '../services/youcam.js';
@@ -39,8 +44,16 @@ vtoRoute.post('/', async (c) => {
   // Lower-body try-on needs a worn outfit, not a flat product shot. Catching
   // that here costs nothing; catching it at the vendor costs a credit and
   // surfaces as an opaque error_apply_region_mismatch several seconds later.
+  // Score the images we were given so the guard can judge on confidence
+  // rather than mere presence — see resolveGarmentReference.
   const reference = resolveGarmentReference(
-    { imageUrls: [garmentImageUrl], modelWornImageUrl: modelWornImageUrl ?? null },
+    {
+      imageUrls: [garmentImageUrl],
+      modelWornImageUrl: modelWornImageUrl ?? null,
+      imageCandidates: rankImages(
+        modelWornImageUrl ? [modelWornImageUrl, garmentImageUrl] : [garmentImageUrl],
+      ),
+    },
     garmentCategory,
   );
 

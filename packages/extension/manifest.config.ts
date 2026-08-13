@@ -50,4 +50,20 @@ export default defineManifest({
   ],
 
   host_permissions: hostMatches,
+
+  /**
+   * Tier 1 is retailer-agnostic — it works on any site publishing a
+   * schema.org ProductGroup, which is most of e-commerce. But a content
+   * script cannot run where we hold no host permission.
+   *
+   * Requesting `<all_urls>` up front would make that work everywhere at the
+   * cost of a "read all your data on every website" install prompt and a much
+   * harder Web Store review. So the broad grant is *optional* instead: the
+   * user opts a site in when they want Slip there, and tier 1 handles it from
+   * that point with no adapter required.
+   *
+   * TODO(extension): surface the opt-in — chrome.permissions.request() from
+   * the side panel when the user is on an unclaimed host.
+   */
+  optional_host_permissions: ['*://*/*'],
 });

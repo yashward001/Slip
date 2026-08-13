@@ -1,4 +1,5 @@
 import type { CartItem, Product, SizeChart } from '@slip/shared';
+import { rankImages } from '@slip/shared';
 
 /**
  * Mock fixtures for the routes that are still stubbed.
@@ -9,6 +10,11 @@ import type { CartItem, Product, SizeChart } from '@slip/shared';
  * still has importers at demo time, those paths are not wired up.
  */
 
+const MOCK_IMAGES = [
+  'https://static.example.com/mock/shirt-on-model.jpg',
+  'https://static.example.com/mock/shirt-front.jpg',
+];
+
 export const MOCK_PRODUCT: Product = {
   id: 'mock-product-1',
   retailer: 'zara',
@@ -17,8 +23,21 @@ export const MOCK_PRODUCT: Product = {
   brand: 'Zara',
   price: 45.9,
   currency: 'USD',
-  imageUrls: ['https://static.example.com/mock/shirt-front.jpg'],
+  imageUrls: MOCK_IMAGES,
   modelWornImageUrl: 'https://static.example.com/mock/shirt-on-model.jpg',
+  imageCandidates: rankImages(MOCK_IMAGES),
+  colorways: [
+    {
+      color: 'Ecru',
+      colorId: '001',
+      imageUrls: MOCK_IMAGES,
+      imageCandidates: rankImages(MOCK_IMAGES),
+      availableSizes: ['XS', 'S', 'M', 'L', 'XL'],
+      price: 45.9,
+      currency: 'USD',
+    },
+  ],
+  selectedColor: 'Ecru',
   availableSizes: ['XS', 'S', 'M', 'L', 'XL'],
   sizeChart: null,
 };

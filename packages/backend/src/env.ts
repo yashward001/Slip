@@ -32,7 +32,17 @@ const envSchema = z.object({
   PUBLIC_BASE_URL: z.string().url().default('http://localhost:8787'),
 });
 
-const parsed = envSchema.safeParse(process.env);
+/**
+ * A variable present but blank in .env (`SUPABASE_URL=`) arrives as `''`, not
+ * `undefined` — so `.optional()` alone would reject it and refuse to boot.
+ * Since .env.example ships every key with an empty value, that is the normal
+ * state of a partially-configured environment, not an error.
+ */
+const withoutBlanks = Object.fromEntries(
+  Object.entries(process.env).filter(([, value]) => value !== ''),
+);
+
+const parsed = envSchema.safeParse(withoutBlanks);
 
 if (!parsed.success) {
   console.error('[env] Invalid environment configuration:');
