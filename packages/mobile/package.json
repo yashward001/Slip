@@ -1,0 +1,33 @@
+{
+  "name": "@slip/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "build": "echo '@slip/mobile ships via EAS Build / Expo Go — see README. No bundle step in `pnpm build`.'",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf .expo *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@slip/shared": "workspace:*",
+    "expo": "~57.0.12",
+    "expo-camera": "~57.0.3",
+    "expo-constants": "~57.0.10",
+    "expo-linking": "~57.0.5",
+    "expo-router": "~57.0.12",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.2",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.2",
+    "react-native-web": "~0.21.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "typescript": "~6.0.3"
+  }
+}

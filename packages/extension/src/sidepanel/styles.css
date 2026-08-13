@@ -1,0 +1,97 @@
+/* Scaffold styling only — enough structure to read the flow, no design yet. */
+
+:root {
+  color-scheme: light dark;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+  font-size: 14px;
+}
+
+body {
+  margin: 0;
+}
+
+.slip {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+h1 {
+  font-size: 1.1rem;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 1rem;
+  margin: 0 0 4px;
+}
+
+h3 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.6;
+  margin: 0 0 8px;
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.muted {
+  opacity: 0.65;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button {
+  font: inherit;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.size.selected {
+  background: currentColor;
+}
+
+.size.selected::after {
+  content: '';
+}
+
+ul {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+.tryon {
+  width: 100%;
+  border-radius: 8px;
+}
+
+.error {
+  color: #c0392b;
+  margin: 0;
+}

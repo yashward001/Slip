@@ -1,0 +1,8 @@
+packages:
+  - 'packages/*'
+
+# Expo/Metro and esbuild ship postinstall scripts that pnpm 10 blocks by default.
+onlyBuiltDependencies:
+  - '@parcel/watcher'
+  - esbuild
+  - unrs-resolver

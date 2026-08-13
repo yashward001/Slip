@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Slip",
+    "slug": "slip",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "slip",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.slip.app"
+    },
+    "android": {
+      "package": "com.slip.app",
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Slip uses your camera to build a body profile for fit estimation. The photo stays on your device — only anonymous body landmarks are sent."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
