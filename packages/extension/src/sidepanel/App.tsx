@@ -18,6 +18,8 @@ const CAVEAT_COPY: Record<FitCaveat, string> = {
   few_comparable_measurements: 'This chart only shares one measurement with your profile.',
   relies_on_estimated_circumference:
     'Chest, waist and hip are estimated from a photo rather than measured.',
+  size_range_spans_verdicts:
+    "You're right on the boundary of this retailer's published size range — it could go either way.",
 };
 
 /**

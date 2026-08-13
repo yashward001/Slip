@@ -6,11 +6,13 @@ import {
   resolveProductId,
   resolveStoreId,
 } from '../src/adapters/zara.js';
-import { findMeasurementTable } from '../src/adapters/hm.js';
 import { resolveAdapter, supportedHostnames } from '../src/adapters/registry.js';
 import { resolveGarmentReference } from '../src/vto/reference.js';
 import { rankImages } from '../src/extract/images.js';
-import { ZARA_BODY_GUIDE, ZARA_MEASURE_GUIDE } from './fixtures/zara-tee.js';
+import {
+  ZARA_BODY_GUIDE,
+  ZARA_TOPS_MEASURE_GUIDE as ZARA_MEASURE_GUIDE,
+} from './fixtures/zara-tee.js';
 
 const SIZES = ['S', 'M', 'L', 'XL'];
 
@@ -65,9 +67,9 @@ describe('Zara — measurement mapping', () => {
   it('does NOT double linear measurements', () => {
     // Doubling back width or sleeve length would be worse than not doubling
     // at all — this is the assertion that catches a blanket-doubling bug.
-    expect(chart.measurements['S']!.shoulder).toBe(43.0);
-    expect(chart.measurements['S']!.sleeve).toBe(19.0);
-    expect(chart.measurements['S']!.length).toBe(66.0);
+    expect(chart.measurements['S']!.shoulder).toBe(49.0);
+    expect(chart.measurements['S']!.sleeve).toBe(63.0);
+    expect(chart.measurements['S']!.length).toBe(67.0);
   });
 
   it('does not double a body chart', () => {
@@ -146,8 +148,11 @@ describe('Zara — chart monotonicity', () => {
 });
 
 describe('Zara — id derivation', () => {
-  it('prefers the page global for store id', () => {
-    expect(resolveStoreId({ store: { id: 12345 } })).toEqual({ storeId: '12345', derived: true });
+  it('reads store id from clientAppConfig, where the live page carries it', () => {
+    expect(resolveStoreId({ clientAppConfig: { store: { id: 11719 } } })).toEqual({
+      storeId: '11719',
+      derived: true,
+    });
   });
 
   it('flags the fallback rather than pretending it derived one', () => {
@@ -156,8 +161,27 @@ describe('Zara — id derivation', () => {
     expect(resolveStoreId(null)).toEqual({ storeId: '11719', derived: false });
   });
 
-  it('finds the product id from the payload, the URL, then a SKU prefix', () => {
-    expect(resolveProductId({ product: { id: 550329804 } }, 'https://x')).toBe('550329804');
+  it('uses the COLOUR-level product id, not the parent', () => {
+    // The parent id returns no chart. On the LOOSE FIT JEANS page the parent
+    // is 556140702 while the four colourways carry their own ids.
+    const payload = {
+      product: {
+        id: 556140702,
+        detail: {
+          colors: [
+            { id: '250', productId: 556169732 },
+            { id: '251', productId: 556169729 },
+          ],
+        },
+      },
+    };
+    expect(resolveProductId(payload, 'https://x')).toBe('556169732');
+    expect(resolveProductId(payload, 'https://x', [], '251')).toBe('556169729');
+    // The parent must never be what we send.
+    expect(resolveProductId(payload, 'https://x')).not.toBe('556140702');
+  });
+
+  it('falls back to the URL then a SKU prefix', () => {
     expect(resolveProductId(null, 'https://www.zara.com/p.html?v1=550329804')).toBe('550329804');
     expect(resolveProductId(null, 'https://www.zara.com/p.html', ['550329804-422-2'])).toBe(
       '550329804',
@@ -169,44 +193,6 @@ describe('Zara — id derivation', () => {
     expect(measureGuideUrl('11719', '550329804')).toBe(
       'https://www.zara.com/itxrest/4/catalog/store/11719/product/550329804/size-measure-guide?locale=en_US',
     );
-  });
-});
-
-describe('H&M — __NEXT_DATA__ search', () => {
-  it('finds a measurement table nested anywhere in the tree', () => {
-    const nextData = {
-      props: {
-        pageProps: {
-          deep: {
-            sizeGuide: [
-              { size: 'S', measurements: { chest: 88, waist: 74 } },
-              { size: 'M', measurements: { chest: 94, waist: 80 } },
-            ],
-          },
-        },
-      },
-    };
-    expect(findMeasurementTable(nextData)).toEqual({
-      S: { chest: 88, waist: 74 },
-      M: { chest: 94, waist: 80 },
-    });
-  });
-
-  it('parses values published as strings with units', () => {
-    const found = findMeasurementTable([
-      { name: 'S', values: { chestWidth: '88 cm' } },
-      { name: 'M', values: { chestWidth: '94,5 cm' } },
-    ])!;
-    expect(found['S']!.chest).toBe(88);
-    expect(found['M']!.chest).toBe(94.5);
-  });
-
-  it('requires at least two rows so a stray object is not a chart', () => {
-    expect(findMeasurementTable([{ size: 'S', measurements: { chest: 88 } }])).toBeNull();
-  });
-
-  it('returns null rather than synthesising when nothing matches', () => {
-    expect(findMeasurementTable({ props: { pageProps: { unrelated: true } } })).toBeNull();
   });
 });
 
@@ -226,7 +212,7 @@ describe('registry', () => {
     // Deleting the entry would leave Slip unable to run on Shein at all,
     // which is strictly worse than running generically.
     expect(supportedHostnames()).toContain('shein.com');
-    expect(resolveAdapter('shein.com')?.extractSizeChart).toBeUndefined();
+    expect(resolveAdapter('shein.com')?.fetchSizeChart).toBeUndefined();
   });
 });
 

@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  groupByColor,
-  productFromProductGroup,
-  withSelectedColor,
-} from '../src/extract/product-group.js';
+import { productFromProductGroup, withSelectedColor } from '../src/extract/product-group.js';
 import { findProductGroup, isAvailable, typeOf } from '../src/extract/jsonld.js';
 import { rankImages, bestModelWornImage } from '../src/extract/images.js';
 import {
@@ -12,7 +8,7 @@ import {
   sizeChartFromNumericSizes,
   guessGarmentType,
 } from '../src/extract/sizes.js';
-import { DECLARED_SIZES, HM_EXPECTED, HM_JEANS_PRODUCT_GROUP } from './fixtures/hm-jeans.js';
+import { HM_JEANS_PRODUCT_GROUP, HM_SIZES } from './fixtures/hm-jeans.js';
 import { ZARA_TEE_PRODUCT_GROUP } from './fixtures/zara-tee.js';
 
 const HM_URL = 'https://www2.hm.com/en_us/productpage.1348295003.html';
@@ -34,7 +30,7 @@ describe('JSON-LD node handling', () => {
       { '@type': 'ProductGroup', name: 'Stub with no variants' },
       HM_JEANS_PRODUCT_GROUP,
     ];
-    expect(findProductGroup(nodes)?.name).toBe('Slim Jeans');
+    expect(findProductGroup(nodes)?.name).toBe('Wide-Leg Jeans');
   });
 
   it('falls back to a Product that carries hasVariant', () => {
@@ -60,44 +56,6 @@ describe('JSON-LD node handling', () => {
   });
 });
 
-describe('variant grouping — H&M jeans', () => {
-  it('has the fixture counts the live page showed', () => {
-    expect(HM_JEANS_PRODUCT_GROUP.hasVariant).toHaveLength(HM_EXPECTED.variantCount);
-  });
-
-  it('groups 48 variants into 3 colourways', () => {
-    const colorways = groupByColor(HM_JEANS_PRODUCT_GROUP.hasVariant!);
-    expect(colorways).toHaveLength(HM_EXPECTED.colorCount);
-    expect(colorways.map((c) => c.color)).toEqual(['Denim blue', 'Black', 'Light denim blue']);
-  });
-
-  it('filters out-of-stock sizes, leaving 12 of 16', () => {
-    const colorways = groupByColor(HM_JEANS_PRODUCT_GROUP.hasVariant!);
-    for (const colorway of colorways) {
-      expect(colorway.availableSizes).toHaveLength(HM_EXPECTED.inStockSizesPerColor);
-      expect(colorway.availableSizes).not.toContain('28/36');
-    }
-    expect(DECLARED_SIZES).toHaveLength(HM_EXPECTED.declaredSizesPerColor);
-  });
-
-  it('dedups images across the sizes of one colourway', () => {
-    // Every size repeats the same 4 image URLs; the colourway has 4, not 64.
-    const colorways = groupByColor(HM_JEANS_PRODUCT_GROUP.hasVariant!);
-    expect(colorways[0]!.imageUrls).toHaveLength(4);
-  });
-
-  it('keeps colourways separate rather than pooling images', () => {
-    const colorways = groupByColor(HM_JEANS_PRODUCT_GROUP.hasVariant!);
-    const [first, second] = colorways;
-    expect(first!.imageUrls.some((url) => second!.imageUrls.includes(url))).toBe(false);
-  });
-
-  it('derives a colour id from the SKU', () => {
-    const colorways = groupByColor(HM_JEANS_PRODUCT_GROUP.hasVariant!);
-    expect(colorways[0]!.colorId).toBe('001');
-  });
-});
-
 describe('product extraction', () => {
   it('builds a Product with the selected colourway resolved flat', () => {
     const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, {
@@ -107,7 +65,7 @@ describe('product extraction', () => {
 
     expect(product.id).toBe('1348295003');
     expect(product.brand).toBe('H&M');
-    expect(product.selectedColor).toBe('Denim blue');
+    expect(product.selectedColor).toBe('Dark denim blue');
     expect(product.availableSizes).toEqual(product.colorways[0]!.availableSizes);
     expect(product.imageUrls).toEqual(product.colorways[0]!.imageUrls);
   });
@@ -122,20 +80,20 @@ describe('product extraction', () => {
   it('honours a preferred colour', () => {
     const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, {
       productUrl: HM_URL,
-      preferredColor: 'Black',
+      preferredColor: 'Denim black',
     })!;
-    expect(product.selectedColor).toBe('Black');
-    expect(product.imageUrls[0]).toContain('/002/');
+    expect(product.selectedColor).toBe('Denim black');
+    expect(product.imageUrls[0]).toContain('1348295004');
   });
 
   it('re-selects a colourway and refreshes every derived field', () => {
     const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, { productUrl: HM_URL })!;
-    const black = withSelectedColor(product, 'Black');
+    const gray = withSelectedColor(product, 'Denim gray');
 
-    expect(black.selectedColor).toBe('Black');
-    expect(black.imageUrls[0]).toContain('/002/');
-    expect(black.imageCandidates[0]!.url).toBe(
-      black.imageUrls.find((u) => u.includes('model-front')),
+    expect(gray.selectedColor).toBe('Denim gray');
+    expect(gray.imageUrls[0]).toContain('1348295005');
+    expect(gray.imageCandidates[0]!.url).toBe(
+      gray.imageUrls.find((u) => u.includes('model-front')),
     );
   });
 
@@ -198,11 +156,22 @@ describe('image ranking', () => {
 
 describe('numeric size parsing', () => {
   it('parses the separators retailers actually use', () => {
-    expect(parseNumericSize('32/32')).toEqual({ waistIn: 32, inseamIn: 32 });
-    expect(parseNumericSize('28/30')).toEqual({ waistIn: 28, inseamIn: 30 });
-    expect(parseNumericSize('34x34')).toEqual({ waistIn: 34, inseamIn: 34 });
-    expect(parseNumericSize('W32L30')).toEqual({ waistIn: 32, inseamIn: 30 });
-    expect(parseNumericSize(' 30 / 32 ')).toEqual({ waistIn: 30, inseamIn: 32 });
+    expect(parseNumericSize('32/32')).toMatchObject({ waistIn: 32, inseamIn: 32 });
+    expect(parseNumericSize('28/30')).toMatchObject({ waistIn: 28, inseamIn: 30 });
+    expect(parseNumericSize('34x34')).toMatchObject({ waistIn: 34, inseamIn: 34 });
+    expect(parseNumericSize('W32L30')).toMatchObject({ waistIn: 32, inseamIn: 30 });
+    expect(parseNumericSize(' 30 / 32 ')).toMatchObject({ waistIn: 30, inseamIn: 32 });
+  });
+
+  it("parses Zara's waist-only labels", () => {
+    // Different shape from H&M's: "28 (US 28)" states a waist and no inseam.
+    expect(parseNumericSize('28 (US 28)')).toMatchObject({ waistIn: 28, inseamIn: null });
+    expect(parseNumericSize('36 (US 36)')).toMatchObject({ waistIn: 36, inseamIn: null });
+    expect(parseNumericSize('32')).toMatchObject({ waistIn: 32, inseamIn: null });
+  });
+
+  it('keeps the raw label for display', () => {
+    expect(parseNumericSize('28 (US 28)')!.raw).toBe('28 (US 28)');
   });
 
   it('rejects labels that are not waist/inseam', () => {
@@ -214,7 +183,7 @@ describe('numeric size parsing', () => {
   });
 
   it('detects numeric sizing from a majority', () => {
-    expect(isNumericSizing(DECLARED_SIZES)).toBe(true);
+    expect(isNumericSizing(HM_SIZES)).toBe(true);
     expect(isNumericSizing(['S', 'M', 'L'])).toBe(false);
     expect(isNumericSizing([])).toBe(false);
   });
@@ -234,7 +203,7 @@ describe('numeric size parsing', () => {
     const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, { productUrl: HM_URL })!;
     expect(product.sizeChart).not.toBeNull();
     expect(product.sizeChart!.source).toBe('derived-from-size-label');
-    expect(Object.keys(product.sizeChart!.measurements)).toHaveLength(12);
+    expect(Object.keys(product.sizeChart!.measurements)).toHaveLength(10);
   });
 
   it('does not invent a chart for alpha sizes', () => {

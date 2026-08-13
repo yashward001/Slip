@@ -1,0 +1,198 @@
+{
+  "_captured": {
+    "source": "https://www.zara.com/itxrest/4/catalog/store/11719/product/550329804/size-measure-guide?locale=en_US",
+    "product": "BOAT NECK REGULAR FIT T-SHIRT (p04231305)",
+    "storeId": 11719,
+    "colorProductId": 550329804,
+    "note": "Values verbatim from live response. The real payload carries both cm and in on every measure; the in entries are elided here for sizes M and up. Parsers must select by unitId and never assume cm is the only entry."
+  },
+  "sizeGuideInfo": null,
+  "measureGuideInfo": {
+    "id": "74f88b82-c335-4de7-a516-548184cbb64e",
+    "name": "BOAT NECK REGULAR FIT T-SHIRT",
+    "section": { "id": "2", "name": "MAN" },
+    "units": [
+      { "id": "cm", "type": "measure", "name": "cm", "default": false },
+      { "id": "in", "type": "measure", "name": "in", "default": true }
+    ],
+    "defaultSize": "S",
+    "comments": [],
+    "sizes": [
+      {
+        "id": "2",
+        "name": "S",
+        "labels": [
+          { "units": "cm", "value": "S" },
+          { "units": "in", "value": "S" }
+        ],
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-chest",
+            "descriptionZone": "zone-name-chest-description",
+            "dimensions": [
+              { "unitId": "cm", "value": "56.0" },
+              { "unitId": "in", "value": "22.0" }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-front-length",
+            "descriptionZone": "zone-name-front-length-description",
+            "dimensions": [
+              { "unitId": "cm", "value": "67.0" },
+              { "unitId": "in", "value": "26.4" }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-sleeve-length",
+            "descriptionZone": "zone-name-sleeve-length-description",
+            "dimensions": [
+              { "unitId": "cm", "value": "63.0" },
+              { "unitId": "in", "value": "24.8" }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-back-width",
+            "descriptionZone": "zone-name-back-width-description",
+            "dimensions": [
+              { "unitId": "cm", "value": "49.0" },
+              { "unitId": "in", "value": "19.3" }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-arm-width",
+            "descriptionZone": "zone-name-arm-width-description",
+            "dimensions": [
+              { "unitId": "cm", "value": "21.5" },
+              { "unitId": "in", "value": "8.5" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "name": "M",
+        "labels": [
+          { "units": "cm", "value": "M" },
+          { "units": "in", "value": "M" }
+        ],
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-chest",
+            "descriptionZone": "zone-name-chest-description",
+            "dimensions": [{ "unitId": "cm", "value": "58.0" }]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-front-length",
+            "descriptionZone": "zone-name-front-length-description",
+            "dimensions": [{ "unitId": "cm", "value": "69.0" }]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-sleeve-length",
+            "descriptionZone": "zone-name-sleeve-length-description",
+            "dimensions": [{ "unitId": "cm", "value": "64.0" }]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-back-width",
+            "descriptionZone": "zone-name-back-width-description",
+            "dimensions": [{ "unitId": "cm", "value": "51.0" }]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-arm-width",
+            "descriptionZone": "zone-name-arm-width-description",
+            "dimensions": [{ "unitId": "cm", "value": "22.0" }]
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "name": "L",
+        "labels": [
+          { "units": "cm", "value": "L" },
+          { "units": "in", "value": "L" }
+        ],
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-chest",
+            "descriptionZone": "zone-name-chest-description",
+            "dimensions": [{ "unitId": "cm", "value": "60.0" }]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-front-length",
+            "descriptionZone": "zone-name-front-length-description",
+            "dimensions": [{ "unitId": "cm", "value": "71.0" }]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-sleeve-length",
+            "descriptionZone": "zone-name-sleeve-length-description",
+            "dimensions": [{ "unitId": "cm", "value": "65.0" }]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-back-width",
+            "descriptionZone": "zone-name-back-width-description",
+            "dimensions": [{ "unitId": "cm", "value": "53.0" }]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-arm-width",
+            "descriptionZone": "zone-name-arm-width-description",
+            "dimensions": [{ "unitId": "cm", "value": "22.5" }]
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "name": "XL",
+        "labels": [
+          { "units": "cm", "value": "XL" },
+          { "units": "in", "value": "XL" }
+        ],
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-chest",
+            "descriptionZone": "zone-name-chest-description",
+            "dimensions": [{ "unitId": "cm", "value": "62.0" }]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-front-length",
+            "descriptionZone": "zone-name-front-length-description",
+            "dimensions": [{ "unitId": "cm", "value": "73.0" }]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-sleeve-length",
+            "descriptionZone": "zone-name-sleeve-length-description",
+            "dimensions": [{ "unitId": "cm", "value": "66.0" }]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-back-width",
+            "descriptionZone": "zone-name-back-width-description",
+            "dimensions": [{ "unitId": "cm", "value": "55.0" }]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-arm-width",
+            "descriptionZone": "zone-name-arm-width-description",
+            "dimensions": [{ "unitId": "cm", "value": "23.0" }]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 import type { BodyMeasurements } from '../types/body.js';
-import type { SizeChart, SizeMeasurements } from '../types/product.js';
+import type { MeasurementValue, SizeChart, SizeMeasurements } from '../types/product.js';
 import type {
   FitCaveat,
   FitEstimate,
@@ -14,6 +14,7 @@ import {
   easeBandFor,
   type EaseBand,
 } from './constants.js';
+import { isRange, maxOf, midpointOf, minOf } from '../extract/measurement.js';
 
 /** Options that refine an estimate without changing its meaning. */
 export interface EstimateFitOptions {
@@ -49,7 +50,10 @@ const CM_PER_INCH = 2.54;
  * ## Handling `SizeChart.basis`
  *
  * Retailers publish charts under two incompatible conventions, and confusing
- * them inverts verdicts rather than merely blurring them:
+ * them inverts verdicts rather than merely blurring them. This is not
+ * hypothetical: Zara's measure guide describes the *garment laid flat*, while
+ * H&M's size guide describes the *wearer's body*. Two of our three retailers
+ * sit on opposite sides of it.
  *
  * - `'garment'` — the garment measured flat. The number *is* the garment.
  * - `'body'` — the body the size is cut to fit. The retailer has already
@@ -63,6 +67,16 @@ const CM_PER_INCH = 2.54;
  * When basis is `'unknown'` we assume `'body'`, the more common convention,
  * and both cut confidence and emit a `basis_unknown` caveat. We do not silently
  * pick an interpretation.
+ *
+ * ## Reasoning over ranges
+ *
+ * H&M publishes measurements as intervals (`"73-75"` cm). That interval is
+ * information, so it survives to here rather than being collapsed to a
+ * midpoint at parse time: a body inside the interval fits the size on *any*
+ * reading, while one near an edge fits on only some. Each bound is classified
+ * separately — agreement is a confident verdict, disagreement is a real
+ * ambiguity that shows up as reduced confidence rather than a coin flip
+ * presented as fact.
  *
  * ## Reducing to one verdict
  *
@@ -90,23 +104,34 @@ export function estimateFit(
   }
 
   // --- 2. Normalise the chart to centimetres -----------------------------
-  const toCm = (value: number): number => (sizeChart.unit === 'in' ? value * CM_PER_INCH : value);
+  const toCm = (value: MeasurementValue): MeasurementValue => {
+    if (sizeChart.unit !== 'in') return value;
+    return isRange(value)
+      ? { min: value.min * CM_PER_INCH, max: value.max * CM_PER_INCH }
+      : value * CM_PER_INCH;
+  };
 
   // Basis 'unknown' is treated as 'body' — the more common convention — but
   // never silently: the caveat and confidence penalty both fire below.
   const treatAsBodyChart = sizeChart.basis === 'body' || sizeChart.basis === 'unknown';
 
+  const retailerId = options.retailerId ?? sizeChart.retailerId;
+
   // --- 3. Build deltas over the chart ∩ body overlap ---------------------
   const deltas: MeasurementDelta[] = [];
   let leansOnApproximation = false;
+  let anyAmbiguousRange = false;
 
-  for (const [key, rawValue] of Object.entries(row) as [MeasurementKey, number | undefined][]) {
+  for (const [key, rawValue] of Object.entries(row) as [
+    MeasurementKey,
+    MeasurementValue | undefined,
+  ][]) {
     if (rawValue == null) continue;
 
     const bodyField = BODY_FIELD_FOR[key];
     if (!bodyField) continue;
 
-    const band = easeBandFor(sizeChart.garmentType, key, options.retailerId);
+    const band = easeBandFor(sizeChart.garmentType, key, retailerId);
     if (!band) continue;
 
     const bodyCm = body[bodyField];
@@ -114,17 +139,34 @@ export function estimateFit(
 
     // A 'body' chart states the wearer, not the cloth — reconstruct the
     // implied garment measurement so one ease table serves both conventions.
-    const garmentCm = treatAsBodyChart ? chartCm + band.ideal : chartCm;
-    const deltaCm = garmentCm - bodyCm;
+    const shift = treatAsBodyChart ? band.ideal : 0;
+    const garmentMin = minOf(chartCm) + shift;
+    const garmentMax = maxOf(chartCm) + shift;
+
+    // Classify both ends. Agreement means the interval is decisive.
+    const verdictMin = classify(garmentMin - bodyCm, band);
+    const verdictMax = classify(garmentMax - bodyCm, band);
+    const decisive = verdictMin === verdictMax;
+    if (!decisive) anyAmbiguousRange = true;
+
+    // The tighter reading governs — a size that might be too small is a size
+    // worth warning about.
+    const verdict =
+      FIT_VERDICTS.indexOf(verdictMin) <= FIT_VERDICTS.indexOf(verdictMax)
+        ? verdictMin
+        : verdictMax;
 
     if (APPROXIMATED.has(key)) leansOnApproximation = true;
+
+    const garmentMid = (garmentMin + garmentMax) / 2;
 
     deltas.push({
       measurement: key,
       bodyCm,
-      garmentCm,
-      deltaCm,
-      verdict: classify(deltaCm, band),
+      garmentCm: garmentMid,
+      deltaCm: garmentMid - bodyCm,
+      ...(isRange(chartCm) ? { garmentRangeCm: { min: garmentMin, max: garmentMax } } : {}),
+      verdict,
       chartUnit: sizeChart.unit,
     });
   }
@@ -181,6 +223,13 @@ export function estimateFit(
     caveats.push('relies_on_estimated_circumference');
   }
 
+  // A published range that straddles two verdicts is genuine ambiguity in the
+  // retailer's own data, not in our measurement of the user.
+  if (anyAmbiguousRange) {
+    confidence *= CONFIDENCE.RANGE_SPANS_VERDICTS;
+    caveats.push('size_range_spans_verdicts');
+  }
+
   return {
     size,
     verdict,
@@ -220,3 +269,6 @@ function buildRationale(
     ? `${core} The retailer didn't say whether their chart measures bodies or garments, so treat this as a rough read.`
     : core;
 }
+
+/** Re-exported so callers can render a range without importing from extract. */
+export { midpointOf };

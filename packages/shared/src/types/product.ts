@@ -22,10 +22,30 @@ export interface ImageCandidate {
  * size. So a colourway — not a variant — is the unit that matters for try-on.
  */
 export interface Colorway {
-  /** Colour name exactly as the retailer writes it. */
+  /**
+   * Stable identity for this colourway: `{articleId}::{color}`.
+   *
+   * Colour name alone is not unique — H&M reuses one name across two
+   * articles — so selection is keyed on this rather than on `color`.
+   */
+  key: string;
+  /**
+   * The grouping key: the retailer's article id for this specific product.
+   *
+   * NOT the colour name. H&M ships two distinct articles under one colour
+   * name — 1348295002 and 1348295003 are both "Dark denim blue", with
+   * different images and different product URLs. Grouping by name merges them
+   * into one colourway with duplicate sizes and an arbitrary winner for the
+   * garment image, which is the image handed to the VTO API. Silently wrong
+   * try-ons. Null only when the page exposes no article id at all.
+   */
+  articleId: string | null;
+  /** Colour name as the retailer writes it. Display label only — see above. */
   color: string;
   /** Retailer's id for this colour, when one is exposed. */
   colorId: string | null;
+  /** Canonical product URL for this specific article. */
+  productUrl: string | null;
   /** Images for this colour, best-first. */
   imageUrls: string[];
   /** Ranked by how likely each is to show the garment worn. */
@@ -64,8 +84,10 @@ export interface Product {
 
   /** Every colour the page offers. May be a single entry. */
   colorways: Colorway[];
-  /** Which colourway the flat fields below describe. Null if none were found. */
+  /** Display name of the selected colourway. May be shared by two colourways. */
   selectedColor: string | null;
+  /** Unambiguous identity of the selected colourway. See `Colorway.key`. */
+  selectedColorwayKey: string | null;
 
   /**
    * Images for the selected colourway, best-first. The first entry is what we
@@ -93,6 +115,21 @@ export type GarmentType = 'top' | 'bottom' | 'dress' | 'outerwear' | 'unknown';
 export type MeasurementUnit = 'cm' | 'in';
 
 /**
+ * An inclusive interval, in centimetres.
+ *
+ * H&M publishes body measurements as ranges (`"73-75"`), and the interval is
+ * information rather than imprecision: a body inside it fits on any reading,
+ * a body at its edge does not. See `fit/estimate.ts`.
+ */
+export interface MeasurementRange {
+  min: number;
+  max: number;
+}
+
+/** A published measurement: a single value, or an interval. */
+export type MeasurementValue = number | MeasurementRange;
+
+/**
  * Body measurements for a single size row of a retailer's chart.
  *
  * Every field is optional because charts are wildly inconsistent — a t-shirt
@@ -105,13 +142,13 @@ export type MeasurementUnit = 'cm' | 'in';
  * holds across every source — see the Zara adapter.
  */
 export interface SizeMeasurements {
-  chest?: number;
-  waist?: number;
-  hip?: number;
-  shoulder?: number;
-  length?: number;
-  inseam?: number;
-  sleeve?: number;
+  chest?: MeasurementValue;
+  waist?: MeasurementValue;
+  hip?: MeasurementValue;
+  shoulder?: MeasurementValue;
+  length?: MeasurementValue;
+  inseam?: MeasurementValue;
+  sleeve?: MeasurementValue;
 }
 
 /**
@@ -135,4 +172,6 @@ export interface SizeChart {
   basis: 'body' | 'garment' | 'unknown';
   /** How we obtained this chart — useful for debugging bad estimates. */
   source: 'adapter' | 'llm-fallback' | 'user-provided' | 'derived-from-size-label';
+  /** Retailer slug the chart came from, for per-brand ease overrides. */
+  retailerId?: string;
 }

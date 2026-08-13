@@ -19,8 +19,27 @@ export {
   productFromProductGroup,
   groupByColor,
   withSelectedColor,
+  withSelectedColorway,
   type ExtractOptions,
 } from './product-group.js';
+
+export {
+  articleIdOf,
+  articleIdFromUrl,
+  articleIdFromSku,
+  colorIdOf,
+  colorwayKeyOf,
+} from './article.js';
+
+export {
+  isRange,
+  minOf,
+  maxOf,
+  midpointOf,
+  scaleValue,
+  parseMeasurementCell,
+  formatMeasurement,
+} from './measurement.js';
 
 export { rankImages, scoreImage, bestModelWornImage, MODEL_WORN_MIN_CONFIDENCE } from './images.js';
 

@@ -6,10 +6,12 @@ import {
   findProductGroup,
   imagesOf,
   isAvailable,
+  offersOf,
   parseJsonLdBlocks,
   priceOf,
 } from './jsonld.js';
 import { bestModelWornImage, rankImages } from './images.js';
+import { articleIdOf, colorIdOf, colorwayKeyOf } from './article.js';
 import { guessGarmentType, sizeChartFromNumericSizes } from './sizes.js';
 
 /**
@@ -56,21 +58,28 @@ function idFromUrl(url: string): string {
   return `url-${Math.abs(hash).toString(36)}`;
 }
 
-/** Group variants into colourways, preserving the retailer's ordering. */
+/**
+ * Group variants into colourways, preserving the retailer's ordering.
+ *
+ * Keyed on article id **and** colour, never colour alone — H&M ships two
+ * different articles under one colour name, and merging them would hand the
+ * VTO API an arbitrary garment image. See `article.ts`.
+ */
 export function groupByColor(variants: JsonLdVariant[]): Colorway[] {
-  const byColor = new Map<string, JsonLdVariant[]>();
+  const groups = new Map<string, JsonLdVariant[]>();
 
   for (const variant of variants) {
-    // A product with no colour axis still has exactly one colourway.
-    const color = variant.color?.trim() || 'Default';
-    const existing = byColor.get(color);
+    const key = colorwayKeyOf(variant);
+    const existing = groups.get(key);
     if (existing) existing.push(variant);
-    else byColor.set(color, [variant]);
+    else groups.set(key, [variant]);
   }
 
   const colorways: Colorway[] = [];
 
-  for (const [color, group] of byColor) {
+  for (const [key, group] of groups) {
+    // A product with no colour axis still has exactly one colourway.
+    const color = group[0]?.color?.trim() || 'Default';
     // Images are per-colour, so the union across this colour's variants is the
     // colourway's gallery. Deduped because every size repeats the same images.
     const imageUrls = [...new Set(group.flatMap(imagesOf))];
@@ -93,10 +102,14 @@ export function groupByColor(variants: JsonLdVariant[]): Colorway[] {
 
     const imageCandidates = rankImages(imageUrls);
 
+    const first = group[0];
+
     colorways.push({
+      key,
+      articleId: first ? articleIdOf(first) : null,
       color,
-      // Variant SKUs are conventionally `{groupId}-{colorId}-{sizeId}`.
-      colorId: group[0]?.sku?.split('-')[1] ?? null,
+      colorId: first ? colorIdOf(first) : null,
+      productUrl: (first && offersOf(first).find((o) => typeof o.url === 'string')?.url) ?? null,
       imageUrls,
       imageCandidates,
       availableSizes,
@@ -154,6 +167,7 @@ export function productFromProductGroup(
 
     colorways: usable,
     selectedColor: selected.color,
+    selectedColorwayKey: selected.key,
 
     imageUrls: selected.imageUrls,
     modelWornImageUrl: modelWorn?.url ?? null,
@@ -178,9 +192,13 @@ export function extractProductFromDocument(doc: Document, options: ExtractOption
   return productFromProductGroup(group, options);
 }
 
-/** Re-select a colourway, refreshing every derived field. */
-export function withSelectedColor(product: Product, color: string): Product {
-  const colorway = product.colorways.find((c) => c.color === color);
+/**
+ * Re-select a colourway by its stable key, refreshing every derived field.
+ *
+ * Keyed rather than named because two colourways can share a colour name.
+ */
+export function withSelectedColorway(product: Product, key: string): Product {
+  const colorway = product.colorways.find((c) => c.key === key);
   if (!colorway) return product;
 
   const modelWorn = bestModelWornImage(colorway.imageCandidates);
@@ -188,6 +206,7 @@ export function withSelectedColor(product: Product, color: string): Product {
   return {
     ...product,
     selectedColor: colorway.color,
+    selectedColorwayKey: colorway.key,
     price: colorway.price,
     currency: colorway.currency,
     imageUrls: colorway.imageUrls,
@@ -195,4 +214,16 @@ export function withSelectedColor(product: Product, color: string): Product {
     modelWornImageUrl: modelWorn?.url ?? null,
     availableSizes: colorway.availableSizes,
   };
+}
+
+/**
+ * Re-select by colour name.
+ *
+ * Convenience for UIs that only know the display name. Ambiguous where a
+ * retailer reuses a name across articles — it takes the first match — so
+ * prefer `withSelectedColorway` wherever a key is available.
+ */
+export function withSelectedColor(product: Product, color: string): Product {
+  const colorway = product.colorways.find((c) => c.color === color);
+  return colorway ? withSelectedColorway(product, colorway.key) : product;
 }

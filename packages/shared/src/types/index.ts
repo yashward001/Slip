@@ -4,6 +4,8 @@ export type {
   ImageCandidate,
   SizeChart,
   SizeMeasurements,
+  MeasurementValue,
+  MeasurementRange,
   GarmentType,
   MeasurementUnit,
 } from './product.js';

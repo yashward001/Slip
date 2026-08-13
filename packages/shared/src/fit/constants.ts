@@ -186,6 +186,12 @@ export const CONFIDENCE = {
   PER_OVERLAP: [0.0, 0.6, 0.8, 0.92, 1.0] as const,
   /** Floor applied to landmark-visibility scaling so one weak joint is not fatal. */
   MIN_LANDMARK_FACTOR: 0.6,
+  /**
+   * The retailer's own published range straddles two verdicts for this body.
+   * Milder than BASIS_UNKNOWN: the ambiguity is bounded and honestly reported,
+   * not a coin flip on which direction the whole comparison runs.
+   */
+  RANGE_SPANS_VERDICTS: 0.85,
 } as const;
 
 /** Circumference approximations are weaker evidence than direct width spans. */

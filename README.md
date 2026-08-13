@@ -47,9 +47,26 @@ permission.
 Variants are the cross product of colour and size, but **images attach to the
 colour**. So extraction groups by colourway, not variant: `Product.colorways`
 holds them all, and `imageUrls` / `availableSizes` / `modelWornImageUrl` are
-always resolved for `selectedColor`. Flattening 48 variants into one image list
-would mix three colourways and hand the try-on a garment the user isn't
-looking at.
+always resolved for the selected one.
+
+### Colourways are keyed by article id, never colour name
+
+This one is subtle and it bites. On the H&M Wide-Leg Jeans page, `1348295002`
+and `1348295003` are **both** labelled "Dark denim blue" — same name, same
+price, same description, different images and different product URLs. Two
+washes the retailer labels identically.
+
+Grouping by colour name merges them into one colourway holding 24 variants
+across 12 sizes: every size duplicated, and an arbitrary winner for the garment
+image. That image is what goes to the VTO API as `ref_file_url`, so the user
+would try on a garment they were never looking at, with nothing reporting an
+error anywhere. Silent and wrong.
+
+The key is therefore `{articleId}::{color}` — article id alone would merge
+distinct colours on retailers that serve every colourway from one URL, and
+colour alone is the bug. The article id comes from `offers.url`
+(`productpage.1348295003.html`) or the SKU prefix, and doubles as the key for
+H&M's size-guide endpoint.
 
 ### Zara: real garment measurements, and a free answer to `basis`
 
@@ -66,21 +83,46 @@ measureGuideInfo → flat garment      → basis: 'garment'
 We read that field and never infer basis from the numbers. Garment wins when
 both are present; `'unknown'` only when neither is.
 
-Two details worth knowing:
+Two details worth knowing, both now confirmed against captured payloads:
 
-- Measurements are keyed off `tableTitleZone`, never `zoneId` — the zone
-  letters are positional and mean different things on trousers than on tops.
-  Unmapped zones are logged loudly rather than dropped, so the first pair of
-  trousers we see tells us the names to add.
-- Flat charts publish girths as **half-measures** (chest S 56.0 / M 58.0 /
-  L 60.0 / XL 62.0 cm). Those are doubled at parse time so every chart leaves
-  the adapter as a circumference. This is per-measurement, not blanket —
-  doubling back width or sleeve length would be worse than not doubling at all.
+- Measurements are keyed off `tableTitleZone`, never `zoneId`. Tops and bottoms
+  reuse all five zone letters A–E for **entirely different measurements** and
+  share not one zone name: `zoneId: "A"` is chest on a tee and waist on a jean.
+  Keying on the letter would map waist into the chest field.
 
-`storeId` and `productId` are derived from `window.zara.viewPayload`, never
-hardcoded; hardcoding would silently pin every user to the US catalogue and
-produce measurements for the wrong regional sizing. There's a documented US
-fallback that warns when it fires.
+  | zoneId | tops                      | bottoms                        |
+  | ------ | ------------------------- | ------------------------------ |
+  | A      | `zone-name-chest`         | `zone-name-waist`              |
+  | B      | `zone-name-front-length`  | `zone-name-hips`               |
+  | C      | `zone-name-sleeve-length` | `zone-name-front-length-lower` |
+  | D      | `zone-name-back-width`    | `zone-name-front-rise`         |
+  | E      | `zone-name-arm-width`     | `zone-name-back-rise`          |
+
+- Flat charts publish girths as **half-measures**, doubled at parse time so
+  every chart leaves the adapter as a circumference. Per-measurement, not
+  blanket. The bottoms data confirms it empirically: size 28 flat waist
+  37.0 × 2 = 74 cm against a 28in (71.1 cm) nominal body waist, ~3 cm of ease;
+  size 36 gives 98 cm against 91.4 cm, ~6.6 cm on a loose fit. Meanwhile
+  `front-length-lower` is 104.5 cm and both rises are absolute — doubling
+  those would be worse than not doubling at all.
+
+**One open question, deliberately unresolved.** `zone-name-arm-width` reads
+21.5 cm at size S. If that is a flat half-circumference it doubles to a 43 cm
+bicep — plausible but large for a size S tee. The data does not settle it, so
+arm width is excluded from verdicts entirely rather than fed in with a guessed
+factor. There is a test asserting it never reaches a chart.
+
+`storeId` comes from `window.zara.viewPayload.clientAppConfig.store.id`, never
+hardcoded — hardcoding would pin every user to the US catalogue and produce
+measurements for the wrong regional sizing. There's a documented US fallback
+that warns when it fires.
+
+`productId` must be the **colour-level** id from
+`product.detail.colors[].productId`, not `product.id`. On the LOOSE FIT JEANS
+page the parent is `556140702` while the four colourways carry `556169732`,
+`556169729`, and so on; passing the parent returns no chart. This also means
+the guide is per colourway and must be re-fetched when the selected colour
+changes.
 
 This is also the one place a content script makes a network call. It has to:
 the request must be same-origin and carry the user's own session, which the
@@ -252,6 +294,12 @@ image-type metadata should override them via `rankImages`.
 
 Other limitations:
 
+- Zara's `zone-name-arm-width` basis is unresolved, so arm width is excluded
+  from fit verdicts.
+- H&M's full 48-variant `ProductGroup` block is reconstructed to the real
+  counts and article/SKU/URL relationships, not captured verbatim. The two Zara
+  measure guides and the H&M size guide **are** captured — see the `_captured`
+  block in each file under `test/fixtures/captured/`.
 - Rate limiting and the task registry are in-process. Multiple instances behind one NAT would each keep their own bucket and could collectively exceed the per-IP limit. The fix for both is a shared Redis.
 - `garment_category` defaults to `auto` unless an adapter is confident — a wrong explicit category costs a credit before failing with `error_apply_region_mismatch`.
 - Auth is not wired. `userId` is a placeholder and the cart is mock-backed.
@@ -294,10 +342,8 @@ Everything the math treats as a magic number is in `packages/shared/src/fit/cons
 Every stub carries a scoped `TODO(...)` tag.
 
 1. **`TODO(auth)` / `TODO(cart)`** — Supabase JWT middleware, then real cart queries. The largest remaining gap.
-2. **Capture real fixtures.** The test fixtures are reconstructed from observed
-   shapes and values, not captured payloads — see the header comment in each.
-   Real captured JSON-LD would pin values as well as shape. Same for H&M's
-   `__NEXT_DATA__` path and Zara's bottoms zone names.
+2. **Capture H&M's ProductGroup block** — the last reconstructed fixture. Its
+   counts and id relationships are real; only the surrounding JSON is rebuilt.
 3. **`TODO(extension)`** — surface the optional-permission opt-in so tier 1 can
    run on unclaimed hosts.
 4. **`TODO(llm)`** — `services/llm.ts`, the tier-3 fallback.

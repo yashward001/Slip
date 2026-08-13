@@ -28,8 +28,11 @@ export const MOCK_PRODUCT: Product = {
   imageCandidates: rankImages(MOCK_IMAGES),
   colorways: [
     {
+      key: '550329804::Ecru',
+      articleId: '550329804',
       color: 'Ecru',
       colorId: '001',
+      productUrl: 'https://www.zara.com/us/en/mock-oversized-poplin-shirt-p00000000.html',
       imageUrls: MOCK_IMAGES,
       imageCandidates: rankImages(MOCK_IMAGES),
       availableSizes: ['XS', 'S', 'M', 'L', 'XL'],
@@ -38,6 +41,7 @@ export const MOCK_PRODUCT: Product = {
     },
   ],
   selectedColor: 'Ecru',
+  selectedColorwayKey: '550329804::Ecru',
   availableSizes: ['XS', 'S', 'M', 'L', 'XL'],
   sizeChart: null,
 };

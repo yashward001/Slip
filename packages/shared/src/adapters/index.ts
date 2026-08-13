@@ -17,5 +17,12 @@ export {
   resolveProductId,
   type ZaraMeasureGuideResponse,
 } from './zara.js';
-export { hmAdapter, findMeasurementTable, parseNextData, chartFromRenderedTable } from './hm.js';
+export {
+  hmAdapter,
+  chartFromSizeGuide,
+  sizeGuideUrl,
+  garmentTypeFromGuideType,
+  looksLikeBodyChart,
+  type HmSizeGuideResponse,
+} from './hm.js';
 export { sheinAdapter } from './shein.js';

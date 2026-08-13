@@ -23,10 +23,19 @@ import { guessGarmentType } from '../extract/sizes.js';
 /** Zara's own page globals, read from the content script's page context. */
 interface ZaraViewPayload {
   product?: {
+    /** PARENT product id. NOT the id the measure-guide endpoint accepts. */
     id?: number | string;
-    detail?: { colors?: Array<{ id?: string; productId?: number | string }> };
+    detail?: {
+      colors?: Array<{
+        id?: string;
+        name?: string;
+        /** Colour-level id — this is what the measure guide keys on. */
+        productId?: number | string;
+      }>;
+    };
     extraInfo?: Record<string, unknown>;
   };
+  clientAppConfig?: { store?: { id?: number | string } };
   store?: { id?: number | string };
   analyticsData?: { storeId?: number | string };
 }
@@ -68,40 +77,66 @@ export interface ZaraMeasureGuideResponse {
  * trousers, so keying off them would silently mismap every garment family
  * except the one they were read from.
  *
- * The tops rows are observed. The bottoms rows are informed guesses at Zara's
- * naming convention and are marked as such — an unmapped zone is logged rather
- * than dropped, so the first pair of trousers we see tells us the real names.
+ * Tops and bottoms are both captured from live payloads, and they share not one
+ * zone name while reusing all five zoneId letters. That is the case that proves
+ * the point: `zoneId` "A" is chest on a tee and waist on a jean.
+ *
+ * An unmapped zone is logged rather than dropped, so an unseen garment family
+ * tells us the names to add instead of failing quietly.
  */
 const ZONE_TO_MEASUREMENT: Record<string, MeasurementKey | null> = {
-  // --- Observed on tops ---
+  // --- Tops (captured) ---
   'zone-name-chest': 'chest',
   'zone-name-front-length': 'length',
   'zone-name-sleeve-length': 'sleeve',
   'zone-name-back-width': 'shoulder',
-  // Arm width has no counterpart in our body model; explicitly ignored rather
-  // than left unmapped, so it does not show up in the unknown-zone warning.
+  /**
+   * Arm width — deliberately excluded from verdicts, not merely unmapped.
+   *
+   * 21.5 cm at size S. If that is a flat half-circumference it doubles to a
+   * 43 cm bicep, which is plausible-but-large for a size S tee; if it is an
+   * absolute width it is something else entirely. The data does not settle it,
+   * and a wrong factor here would feed a wrong ease into a real verdict. It
+   * stays out until someone measures a garment.
+   */
   'zone-name-arm-width': null,
 
-  // --- Unverified: expected names for bottoms ---
+  // --- Bottoms (captured) ---
+  // Note the vocabulary is entirely different from tops while reusing the same
+  // zoneId letters A–E, which is exactly why this map is keyed on
+  // tableTitleZone. Keying on zoneId would map waist to chest.
   'zone-name-waist': 'waist',
+  'zone-name-hips': 'hip',
+  'zone-name-front-length-lower': 'length',
+  // Rises are absolute and have no counterpart in our body model.
+  'zone-name-front-rise': null,
+  'zone-name-back-rise': null,
+
+  // --- Unverified: plausible names not yet seen in a captured payload ---
   'zone-name-hip': 'hip',
   'zone-name-inside-leg': 'inseam',
   'zone-name-inseam': 'inseam',
   'zone-name-total-length': 'length',
   'zone-name-leg-opening': null,
-  'zone-name-rise': null,
 };
 
 /**
  * Measurements published as a flat half-width that must be doubled to become a
  * body-comparable circumference.
  *
- * Only girth measures. Back width, sleeve length and front length are already
- * full linear measurements — doubling those would be worse than not doubling
- * at all, so this is deliberately a per-measurement set rather than a flag.
+ * Only girth measures. Back width, sleeve length, front length and the rises
+ * are already full linear measurements — doubling those would be worse than
+ * not doubling at all, so this is deliberately a per-measurement set rather
+ * than a flag.
  *
- * Confirmed by the numbers: chest reads S 56.0 / M 58.0 / L 60.0 / XL 62.0 cm,
- * about half a body chest circumference.
+ * Confirmed empirically against captured bottoms data. LOOSE FIT JEANS:
+ *
+ *   size 28 — flat waist 37.0 × 2 = 74 cm vs a 28in (71.1 cm) nominal body
+ *             waist, so ~3 cm ease. Correct for a jean.
+ *   size 36 — 49.0 × 2 = 98 cm vs 91.4 cm nominal, ~6.6 cm ease on a loose fit.
+ *
+ * Meanwhile front-length-lower is 104.5 cm and both rises are ~31–39 cm:
+ * obviously absolute lengths, and obviously not to be doubled.
  */
 const DOUBLED_WHEN_FLAT: ReadonlySet<MeasurementKey> = new Set<MeasurementKey>([
   'chest',
@@ -128,7 +163,10 @@ export function resolveStoreId(payload: ZaraViewPayload | null): {
   storeId: string;
   derived: boolean;
 } {
-  const fromStore = payload?.store?.id ?? payload?.analyticsData?.storeId;
+  // clientAppConfig is where the live page actually carries it; the others are
+  // kept as fallbacks in case the shape differs by locale.
+  const fromStore =
+    payload?.clientAppConfig?.store?.id ?? payload?.store?.id ?? payload?.analyticsData?.storeId;
   if (fromStore != null) return { storeId: String(fromStore), derived: true };
   return { storeId: FALLBACK_STORE_ID, derived: false };
 }
@@ -136,17 +174,27 @@ export function resolveStoreId(payload: ZaraViewPayload | null): {
 /**
  * Colour-level product id.
  *
- * Three sources, most reliable first: the page global, the `?v1=` query param,
- * and the prefix of a variant SKU (`550329804-422-2`). All three refer to the
- * same colour-level id.
+ * **Not `product.id`.** That is the parent, and passing it returns no chart —
+ * on the LOOSE FIT JEANS page the parent is 556140702 while the four
+ * colourways carry their own ids (556169732, 556169729, …) at
+ * `product.detail.colors[].productId`. The measure guide is per colourway,
+ * which is also why it must be re-fetched when the selected colour changes.
+ *
+ * Sources, most reliable first: the colour entry in the page global, the
+ * `?v1=` query param, and the prefix of a variant SKU (`550329804-422-2`).
  */
 export function resolveProductId(
   payload: ZaraViewPayload | null,
   url: string,
   skus: string[] = [],
+  selectedColorId?: string | null,
 ): string | null {
-  const fromPayload = payload?.product?.id;
-  if (fromPayload != null) return String(fromPayload);
+  const colors = payload?.product?.detail?.colors ?? [];
+
+  if (colors.length > 0) {
+    const match = selectedColorId ? colors.find((c) => c.id === selectedColorId) : colors[0];
+    if (match?.productId != null) return String(match.productId);
+  }
 
   try {
     const v1 = new URL(url).searchParams.get('v1');
@@ -255,7 +303,8 @@ export const zaraAdapter: RetailerAdapter = {
 
   selectedColor(_doc: Document): string | null {
     const payload = viewPayload();
-    return payload?.product?.detail?.colors?.[0]?.id ?? null;
+    const colors = payload?.product?.detail?.colors;
+    return colors?.[0]?.name ?? colors?.[0]?.id ?? null;
   },
 
   /**
@@ -276,8 +325,12 @@ export const zaraAdapter: RetailerAdapter = {
       );
     }
 
-    const skus = context.product.colorways.flatMap((c) => (c.colorId ? [c.colorId] : []));
-    const productId = resolveProductId(payload, context.url, skus);
+    // The chart is per colourway, so this must follow the selected colour.
+    const selected = context.product.colorways.find(
+      (c) => c.key === context.product.selectedColorwayKey,
+    );
+    const skus = context.product.colorways.flatMap((c) => (c.articleId ? [c.articleId] : []));
+    const productId = resolveProductId(payload, context.url, skus, selected?.colorId ?? null);
 
     if (!productId) {
       console.warn('[slip/zara] Could not determine product id; skipping measure guide.');

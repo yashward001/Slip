@@ -88,11 +88,13 @@ export interface ExtractionResult {
  * only fills gaps — in practice the size chart. Tier 3, the LLM fallback, is
  * the caller's job when this returns no chart.
  *
- * Ordering note: a chart derived from numeric size labels (`"32/32"`) is *kept*
- * over an adapter-scraped one for bottoms. That is not a fallback beating a
- * primary — a W/L label states the intended body waist and inseam directly,
- * with no basis ambiguity, which is stronger evidence than a scraped table of
- * unknown basis.
+ * Ordering note: a chart derived from numeric size labels (`"32/32"`) is a
+ * *fallback*, not a preference. It was briefly the other way round, on the
+ * reasoning that a W/L label states body measurements with no basis ambiguity.
+ * The captured H&M size guide settles it: that endpoint returns waist, low hip
+ * AND inseam, as ranges, with basis stated in its own copy. Strictly more
+ * information than the two numbers in the label, so it wins — and the derived
+ * chart remains a good answer when the endpoint fails.
  */
 export async function extractProduct(doc: Document, url: string): Promise<ExtractionResult> {
   const adapter = resolveAdapterForUrl(url);
@@ -117,17 +119,11 @@ export async function extractProduct(doc: Document, url: string): Promise<Extrac
     product.modelWornImageUrl = product.imageCandidates[0]?.url ?? product.modelWornImageUrl;
   }
 
+  // Tier 1 may already have derived a chart from numeric size labels. Keep it
+  // as the fallback, but let a real retailer chart replace it.
+  const derived = product.sizeChart;
   let sizeChartSource: ExtractionResult['trace']['sizeChart'] =
-    product.sizeChart?.source === 'derived-from-size-label' ? 'derived_from_size_label' : 'none';
-
-  // A W/L-derived chart is already the best available for bottoms; don't
-  // spend a network round trip trying to beat it.
-  if (product.sizeChart?.source === 'derived-from-size-label') {
-    return {
-      product,
-      trace: { adapterId: adapter?.id ?? null, tier1: 'ok', sizeChart: sizeChartSource },
-    };
-  }
+    derived?.source === 'derived-from-size-label' ? 'derived_from_size_label' : 'none';
 
   const context: AdapterContext = { doc, url, product };
   let chart: SizeChart | null = null;
@@ -147,7 +143,10 @@ export async function extractProduct(doc: Document, url: string): Promise<Extrac
     }
   }
 
-  if (chart) product.sizeChart = chart;
+  // Adapter chart wins; the derived one stays if the adapter found nothing.
+  if (chart) {
+    product.sizeChart = { ...chart, retailerId: chart.retailerId ?? adapter?.id };
+  }
 
   return {
     product,

@@ -1,0 +1,421 @@
+{
+  "_captured": {
+    "source": "https://www.zara.com/itxrest/4/catalog/store/11719/product/556169732/size-measure-guide?locale=en_US",
+    "product": "LOOSE FIT JEANS (p00774307), colorway Oyster-white",
+    "storeId": 11719,
+    "colorProductId": 556169732,
+    "parentProductId": 556140702,
+    "note": "Zone names for bottoms captured live. Completely different vocabulary from tops despite reusing zoneId letters A-E - this is the case that proves keying off tableTitleZone rather than zoneId was correct. One transcription fix applied: size '29 (US 29)' zone D arrived as 'tableTleZone', corrected to 'tableTitleZone'."
+  },
+  "sizeGuideInfo": null,
+  "measureGuideInfo": {
+    "name": "LOOSE FIT JEANS",
+    "section": {
+      "id": "2",
+      "name": "MAN"
+    },
+    "units": [
+      {
+        "id": "cm",
+        "type": "measure",
+        "name": "cm",
+        "default": false
+      },
+      {
+        "id": "in",
+        "type": "measure",
+        "name": "in",
+        "default": true
+      }
+    ],
+    "defaultSize": "28 (US 28)",
+    "comments": [],
+    "sizes": [
+      {
+        "name": "28 (US 28)",
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-waist",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "37.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-hips",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "48.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-front-length-lower",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "104.5"
+              }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-front-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "31.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-back-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "36.0"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "29 (US 29)",
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-waist",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "39.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-hips",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "50.5"
+              }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-front-length-lower",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "106.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-front-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "32.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-back-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "36.5"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "30 (US 30)",
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-waist",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "41.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-hips",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "53.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-front-length-lower",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "107.5"
+              }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-front-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "33.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-back-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "37.0"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "31 (US 31)",
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-waist",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "43.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-hips",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "55.5"
+              }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-front-length-lower",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "109.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-front-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "34.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-back-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "37.5"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "32 (US 32)",
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-waist",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "45.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-hips",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "58.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-front-length-lower",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "110.5"
+              }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-front-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "35.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-back-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "38.0"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "34 (US 34)",
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-waist",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "47.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-hips",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "60.5"
+              }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-front-length-lower",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "112.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-front-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "36.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-back-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "38.5"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "36 (US 36)",
+        "measures": [
+          {
+            "zoneId": "A",
+            "tableTitleZone": "zone-name-waist",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "49.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "B",
+            "tableTitleZone": "zone-name-hips",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "63.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "C",
+            "tableTitleZone": "zone-name-front-length-lower",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "113.5"
+              }
+            ]
+          },
+          {
+            "zoneId": "D",
+            "tableTitleZone": "zone-name-front-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "37.0"
+              }
+            ]
+          },
+          {
+            "zoneId": "E",
+            "tableTitleZone": "zone-name-back-rise",
+            "dimensions": [
+              {
+                "unitId": "cm",
+                "value": "39.0"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

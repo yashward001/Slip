@@ -1,0 +1,257 @@
+[
+  {
+    "_captured": {
+      "source": "https://www2.hm.com/pxa/v1/en_us/hm/sizeguide/1348295003",
+      "product": "Wide-Leg Jeans, article 1348295003",
+      "note": "Verbatim. Response is a JSON array of guide objects. Rows are positional arrays whose first cell is the row label. This is a BODY-measurement chart (see introComponentItems), unlike Zara's garment charts. Two transcription repairs, both in inch rows the parser never reads: the '34\" length inch' row arrived truncated and was reconstructed from the 30\"/32\" row pattern, and 'Low hip inch' arrived with 13 of 15 values. Every cm row is intact at 15 columns."
+    },
+    "bannerText": "",
+    "headline": "Inch size conversions ",
+    "imgSrc": "https://image.hm.com/content/dam/Customer-Service/Sizeguide/sizeguide-2021/Size guide _ Men _ Lower body_1.png",
+    "sizeGuideType": "lowerbodyinch",
+    "sizeGuideOneLabel": "Regular",
+    "introInformationText": "",
+    "introComponentItems": [
+      {
+        "title": "Waist",
+        "description": "Measure your waist at the narrowest point."
+      },
+      {
+        "title": "Low hip",
+        "description": "Measure your low hip around the fullest part of your hip."
+      },
+      {
+        "title": "Inside leg",
+        "description": "Inside leg is measured from the crotch to the floor"
+      },
+      {
+        "title": "",
+        "description": "When no length is mentioned in the size name, it means it´s a regular length. You can find further size information under length size 32”.\r\nJeans sizes are often given in inches, e.g. 33/32. The first number is the waist measurement and the second is the inner leg length."
+      }
+    ],
+    "sizeGuideOne": [
+      {
+        "sizeTableData": [
+          {
+            "row": [
+              "Sizes in inches",
+              "25\"",
+              "26\"",
+              "27\"",
+              "28\"",
+              "29\"",
+              "30\"",
+              "31\"",
+              "32\"",
+              "33\"",
+              "34\"",
+              "36\"",
+              "38\"",
+              "40\"",
+              "42\"",
+              "44\""
+            ]
+          },
+          {
+            "row": [
+              "Waist inch",
+              "25-26½",
+              "26½-27½",
+              "27½-28½",
+              "28½-29½",
+              "29½-31",
+              "31-32",
+              "32-33",
+              "33-34",
+              "34-35",
+              "35-36½",
+              "37-38½",
+              "39-41",
+              "41½-43½",
+              "44-45½",
+              "46½-48"
+            ]
+          },
+          {
+            "row": [
+              "Waist cm",
+              "64-67",
+              "67-70",
+              "70-73",
+              "73-75",
+              "75-78",
+              "78-81",
+              "81-84",
+              "84-87",
+              "87-89",
+              "89-92",
+              "94-98",
+              "100-104",
+              "106-110",
+              "112-116",
+              "118-122"
+            ]
+          },
+          {
+            "row": [
+              "Low hip inch",
+              "33-34",
+              "34-34½",
+              "34½-35½",
+              "35½-36",
+              "36-37",
+              "37-38",
+              "38-",
+              "40½-41½",
+              "42-43",
+              "43½-44½",
+              "45-46",
+              "46½-47½",
+              "48-49"
+            ]
+          },
+          {
+            "row": [
+              "Low hip cm",
+              "84-86",
+              "86-88",
+              "88-90",
+              "90-92",
+              "92-94",
+              "94-97",
+              "97-99",
+              "99-101",
+              "101-103",
+              "103-105",
+              "106-109",
+              "110-113",
+              "114-117",
+              "118-121",
+              "122-125"
+            ]
+          },
+          {
+            "row": [
+              "32\" length inch",
+              "31½-32",
+              "31½-32",
+              "31½-32",
+              "31½-32",
+              "32-33",
+              "32-33",
+              "32-33",
+              "32-33",
+              "32-33",
+              "32-33",
+              "33-33½",
+              "33-33½",
+              "33-33½",
+              "33-33½",
+              "33-33½"
+            ]
+          },
+          {
+            "row": [
+              "32\" length cm",
+              "79-81",
+              "79-81",
+              "80-82",
+              "80-82",
+              "81-83",
+              "81-83",
+              "81-83",
+              "82-84",
+              "82-84",
+              "82-84",
+              "83-85",
+              "83-85",
+              "83-85",
+              "84-86",
+              "84-86"
+            ]
+          },
+          {
+            "row": [
+              "30\" length inch",
+              "29½-30",
+              "29½-30",
+              "29½-30",
+              "29½-30",
+              "30-31",
+              "30-31",
+              "30-31",
+              "30-31",
+              "30-31",
+              "30-31",
+              "31-31½",
+              "31-31½",
+              "31-31½",
+              "31-31½",
+              "31-31½"
+            ]
+          },
+          {
+            "row": [
+              "30\" length cm",
+              "75-77",
+              "75-77",
+              "76-78",
+              "76-78",
+              "77-79",
+              "77-79",
+              "77-79",
+              "79-80",
+              "79-80",
+              "79-80",
+              "79-81",
+              "79-81",
+              "79-81",
+              "80-82",
+              "80-82"
+            ]
+          },
+          {
+            "row": [
+              "34\" length inch",
+              "33½-34",
+              "33½-34",
+              "33½-34",
+              "33½-34",
+              "34-35",
+              "34-35",
+              "34-35",
+              "34-35",
+              "34-35",
+              "34-35",
+              "35-35½",
+              "35-35½",
+              "35-35½",
+              "35-35½",
+              "35-35½"
+            ]
+          },
+          {
+            "row": [
+              "34\" length cm",
+              "83-85",
+              "83-85",
+              "84-86",
+              "84-86",
+              "85-87",
+              "85-87",
+              "85-87",
+              "86-88",
+              "86-88",
+              "86-88",
+              "87-89",
+              "87-89",
+              "87-89",
+              "88-90",
+              "88-90"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

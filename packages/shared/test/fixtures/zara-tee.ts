@@ -1,13 +1,27 @@
 import type { JsonLdProductGroup, JsonLdVariant } from '../../src/extract/jsonld.js';
 import type { ZaraMeasureGuideResponse } from '../../src/adapters/zara.js';
+import topsGuide from './captured/zara-tops-measure-guide.json' with { type: 'json' };
+import bottomsGuide from './captured/zara-bottoms-measure-guide.json' with { type: 'json' };
 
 /**
- * Zara tee — `regular-fit-boat-neck-t-shirt-p04231305.html`.
+ * Zara fixtures.
  *
- * RECONSTRUCTED from observed structure and values: sizes S/M/L/XL, 7 images,
- * `additionalProperty` carrying composition, product id `550329804`, variant
- * SKUs shaped `550329804-422-2`.
+ * The two measure-guide payloads are **captured verbatim** from the live
+ * endpoint — see the `_captured` block in each JSON file. The ProductGroup
+ * blocks are reconstructed to observed values (S–XL, 7 images, product id
+ * 550329804, SKUs shaped `550329804-422-2`).
  */
+
+/** Captured: BOAT NECK REGULAR FIT T-SHIRT, colour product id 550329804. */
+export const ZARA_TOPS_MEASURE_GUIDE = topsGuide as ZaraMeasureGuideResponse;
+
+/**
+ * Captured: LOOSE FIT JEANS, colourway product id 556169732.
+ *
+ * Note the parent product id is 556140702 — passing *that* to the endpoint
+ * returns nothing, which is why `resolveProductId` reads the colour-level id.
+ */
+export const ZARA_BOTTOMS_MEASURE_GUIDE = bottomsGuide as ZaraMeasureGuideResponse;
 
 const SIZES = ['S', 'M', 'L', 'XL'];
 
@@ -51,52 +65,22 @@ export const ZARA_TEE_PRODUCT_GROUP: JsonLdProductGroup = {
   additionalProperty: [{ '@type': 'PropertyValue', name: 'Composition', value: '100% cotton' }],
 };
 
+/** Zara bottoms label sizes, as published: `"28 (US 28)"`. */
+export const ZARA_BOTTOMS_SIZES = [
+  '28 (US 28)',
+  '29 (US 29)',
+  '30 (US 30)',
+  '31 (US 31)',
+  '32 (US 32)',
+  '34 (US 34)',
+  '36 (US 36)',
+];
+
 /**
- * The measure-guide response.
- *
- * `sizeGuideInfo: null` and `measureGuideInfo` populated is the observed state
- * for this product, and is what makes `basis: 'garment'` a *read* rather than
- * an inference.
- *
- * Chest values are the observed S 56.0 / M 58.0 / L 60.0 / XL 62.0 cm — flat
- * half-measures, which the parser doubles into circumferences.
+ * A synthetic body-basis response, for testing basis resolution and the
+ * both-present rule. Zara published `sizeGuideInfo: null` on both captured
+ * products, so this shape has not been seen live.
  */
-export const ZARA_MEASURE_GUIDE: ZaraMeasureGuideResponse = {
-  sizeGuideInfo: null,
-  measureGuideInfo: {
-    name: 'BOAT NECK REGULAR FIT T-SHIRT',
-    sizes: [
-      { id: '2', name: 'S', measures: measures(56.0, 66.0, 19.0, 43.0, 19.5) },
-      { id: '3', name: 'M', measures: measures(58.0, 68.0, 20.0, 45.0, 20.5) },
-      { id: '4', name: 'L', measures: measures(60.0, 70.0, 21.0, 47.0, 21.5) },
-      { id: '5', name: 'XL', measures: measures(62.0, 72.0, 22.0, 49.0, 22.5) },
-    ],
-  },
-};
-
-/** Build the five observed zones for a size. */
-function measures(
-  chest: number,
-  frontLength: number,
-  sleeveLength: number,
-  backWidth: number,
-  armWidth: number,
-) {
-  const dim = (cm: number) => [
-    { unitId: 'cm', value: cm.toFixed(1) },
-    { unitId: 'in', value: (cm / 2.54).toFixed(1) },
-  ];
-
-  return [
-    { zoneId: 'A', tableTitleZone: 'zone-name-chest', dimensions: dim(chest) },
-    { zoneId: 'B', tableTitleZone: 'zone-name-front-length', dimensions: dim(frontLength) },
-    { zoneId: 'C', tableTitleZone: 'zone-name-sleeve-length', dimensions: dim(sleeveLength) },
-    { zoneId: 'D', tableTitleZone: 'zone-name-back-width', dimensions: dim(backWidth) },
-    { zoneId: 'E', tableTitleZone: 'zone-name-arm-width', dimensions: dim(armWidth) },
-  ];
-}
-
-/** A body-basis response, for testing basis resolution and the both-present rule. */
 export const ZARA_BODY_GUIDE: ZaraMeasureGuideResponse = {
   sizeGuideInfo: {
     name: 'BODY MEASUREMENTS',

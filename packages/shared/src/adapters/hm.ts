@@ -1,223 +1,216 @@
-import type { RetailerAdapter } from './types.js';
+import type { AdapterContext, RetailerAdapter } from './types.js';
 import type { MeasurementKey } from '../types/fit.js';
-import type { SizeChart, SizeMeasurements } from '../types/product.js';
-import { guessGarmentType } from '../extract/sizes.js';
+import type {
+  GarmentType,
+  MeasurementValue,
+  SizeChart,
+  SizeMeasurements,
+} from '../types/product.js';
+import { parseMeasurementCell } from '../extract/measurement.js';
+import { parseNumericSize } from '../extract/sizes.js';
 
 /**
  * H&M.
  *
- * H&M's JSON-LD carries no measurements — the size guide is a client-rendered
- * modal. In preference order we look for the underlying data in
- * `__NEXT_DATA__`, then the rendered modal DOM.
+ * H&M's JSON-LD carries no measurements, and `__NEXT_DATA__` turned out to be
+ * a dead end — it holds i18n labels only. The size guide comes from a dedicated
+ * endpoint the modal calls:
  *
- * ## What this adapter will not do
+ *   GET https://www2.hm.com/pxa/v1/{locale}/hm/sizeguide/{articleId}
  *
- * If neither source yields a chart it returns `null`, which routes the page to
- * the LLM fallback. It never synthesises a chart from the size labels alone
- * and calls it scraped — a fabricated chart would produce confident fit
- * verdicts backed by nothing.
+ * `{articleId}` is the same id colourways are grouped by, so fixing the
+ * grouping bug handed us the size-guide key for free.
  *
- * That is separate from numeric-size parsing, which is not fabrication: for
- * H&M's jeans, `"32/32"` genuinely *is* the waist and inseam in inches. Tier 1
- * already derives a chart from those labels with
- * `source: 'derived-from-size-label'`, which is honestly labelled and, for
- * denim, better evidence than the modal would have been.
+ * ## This is a body chart, and that matters
  *
- * ## Status of the `__NEXT_DATA__` path
- *
- * The page is known to carry the data, but the exact key path was not captured,
- * so `findMeasurementTable` walks the tree looking for the shape rather than
- * indexing a path we would be guessing at. When a real payload is captured,
- * replace the search with a direct path — it will be faster and stricter.
+ * H&M's `introComponentItems` say "Measure your waist at the narrowest point"
+ * — these describe the *wearer*. Zara's measure guide describes the *garment*
+ * laid flat. Two of our three retailers sit on opposite sides of the
+ * `SizeChart.basis` distinction, which is about as strong an argument as one
+ * could want that modelling it explicitly, rather than picking a convention,
+ * was correct. Getting it backwards inverts every verdict.
  */
 
-/** Row shapes H&M might plausibly publish, matched structurally. */
-interface CandidateRow {
-  size?: unknown;
-  sizeCode?: unknown;
-  name?: unknown;
-  label?: unknown;
-  measurements?: unknown;
-  measures?: unknown;
-  values?: unknown;
-  [key: string]: unknown;
+const CM_PER_INCH = 2.54;
+
+/** The shape the endpoint returns: an array of guide objects. */
+export interface HmSizeGuideRow {
+  /** Positional. Cell 0 is the row label; the rest align to the header row. */
+  row: string[];
 }
 
-/** Label keys that could name a size row. */
-const SIZE_LABEL_KEYS = ['size', 'sizeCode', 'name', 'label', 'sizeName'];
-
-/** Measurement names H&M is likely to use, mapped to ours. */
-const MEASUREMENT_ALIASES: Record<string, MeasurementKey> = {
-  chest: 'chest',
-  bust: 'chest',
-  chestwidth: 'chest',
-  waist: 'waist',
-  waistwidth: 'waist',
-  hip: 'hip',
-  hips: 'hip',
-  hipwidth: 'hip',
-  shoulder: 'shoulder',
-  shoulderwidth: 'shoulder',
-  backwidth: 'shoulder',
-  length: 'length',
-  garmentlength: 'length',
-  backlength: 'length',
-  inseam: 'inseam',
-  insideleg: 'inseam',
-  inleg: 'inseam',
-  sleeve: 'sleeve',
-  sleevelength: 'sleeve',
-  armlength: 'sleeve',
-};
-
-function normaliseKey(key: string): string {
-  return key.toLowerCase().replace(/[\s_-]/g, '');
+export interface HmSizeGuide {
+  headline?: string;
+  /** Machine-readable family + unit system, e.g. 'lowerbodyinch'. */
+  sizeGuideType?: string;
+  sizeGuideOneLabel?: string;
+  introComponentItems?: Array<{ title?: string; description?: string }>;
+  sizeGuideOne?: Array<{ sizeTableData?: HmSizeGuideRow[] }>;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+export type HmSizeGuideResponse = HmSizeGuide[];
 
-/** Coerce a published value to a number, tolerating `"81 cm"` and `"81,5"`. */
-function toNumber(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value !== 'string') return null;
-
-  const match = /-?\d+(?:[.,]\d+)?/.exec(value);
-  if (!match) return null;
-
-  const parsed = Number.parseFloat(match[0].replace(',', '.'));
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-/** Pull a measurement row out of whatever container shape holds it. */
-function measurementsFrom(row: CandidateRow): SizeMeasurements {
-  const out: SizeMeasurements = {};
-
-  const containers: unknown[] = [row.measurements, row.measures, row.values, row];
-
-  for (const container of containers) {
-    if (!isObject(container)) continue;
-
-    for (const [key, value] of Object.entries(container)) {
-      const mapped = MEASUREMENT_ALIASES[normaliseKey(key)];
-      if (!mapped || out[mapped] !== undefined) continue;
-
-      const numeric = toNumber(value);
-      if (numeric !== null) out[mapped] = numeric;
-    }
-  }
-
-  return out;
-}
-
-/** The size label for a row, whichever key names it. */
-function labelFrom(row: CandidateRow): string | null {
-  for (const key of SIZE_LABEL_KEYS) {
-    const value = row[key];
-    if (typeof value === 'string' && value.trim()) return value.trim();
-    if (typeof value === 'number') return String(value);
-  }
-  return null;
+/** Build the size-guide URL. */
+export function sizeGuideUrl(articleId: string, locale = 'en_us'): string {
+  return `https://www2.hm.com/pxa/v1/${locale}/hm/sizeguide/${articleId}`;
 }
 
 /**
- * Walk a parsed `__NEXT_DATA__` tree for an array that looks like a size chart:
- * several entries, each with a size label and at least one recognised
- * measurement.
+ * Garment family from `sizeGuideType`.
  *
- * Structural rather than path-based because the real key path was not
- * captured. Requires ≥2 rows so a single stray object cannot masquerade as a
- * chart.
+ * Machine-readable, so we read it rather than guessing from the product title.
+ * Values seen: `lowerbodyinch`. The `inch` suffix describes the *size labels*,
+ * not the measurements — the table still carries both inch and cm rows.
  */
-export function findMeasurementTable(
-  root: unknown,
-  maxDepth = 8,
-): Record<string, SizeMeasurements> | null {
-  const queue: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 0 }];
+export function garmentTypeFromGuideType(sizeGuideType: string | undefined): GarmentType {
+  if (!sizeGuideType) return 'unknown';
+  const type = sizeGuideType.toLowerCase();
 
-  while (queue.length > 0) {
-    const { node, depth } = queue.shift()!;
-    if (depth > maxDepth || node === null || typeof node !== 'object') continue;
+  if (type.includes('lowerbody')) return 'bottom';
+  if (type.includes('upperbody')) return 'top';
+  if (type.includes('dress')) return 'dress';
+  if (type.includes('outerwear') || type.includes('jacket')) return 'outerwear';
+  return 'unknown';
+}
 
-    if (Array.isArray(node)) {
-      const rows: Record<string, SizeMeasurements> = {};
+/** Row labels → our measurement keys. Only cm rows are listed, by design. */
+const CM_ROW_TO_MEASUREMENT: Array<{ pattern: RegExp; key: MeasurementKey }> = [
+  { pattern: /^waist\s*cm$/i, key: 'waist' },
+  { pattern: /^(low\s*)?hips?\s*cm$/i, key: 'hip' },
+  { pattern: /^(chest|bust)\s*cm$/i, key: 'chest' },
+  { pattern: /^shoulder\s*cm$/i, key: 'shoulder' },
+  { pattern: /^sleeve(\s*length)?\s*cm$/i, key: 'sleeve' },
+];
 
-      for (const entry of node) {
-        if (!isObject(entry)) continue;
-        const label = labelFrom(entry as CandidateRow);
-        if (!label) continue;
+/**
+ * Length rows are per-inseam: `32" length cm` gives the inside-leg range for
+ * every waist size, at a 32in length. Matching the row's inseam against the
+ * second half of a `"32/32"` size string is what joins them.
+ */
+const LENGTH_ROW = /^(\d{2})"?\s*length\s*cm$/i;
 
-        const measurements = measurementsFrom(entry as CandidateRow);
-        if (Object.keys(measurements).length > 0) rows[label] = measurements;
-      }
+/** The header row that names the size columns. */
+const HEADER_ROW = /sizes?\s*in\s*inch/i;
 
-      if (Object.keys(rows).length >= 2) return rows;
+function labelOf(row: HmSizeGuideRow): string {
+  return row.row[0]?.trim() ?? '';
+}
 
-      for (const entry of node) queue.push({ node: entry, depth: depth + 1 });
+/** Column labels, e.g. `25"` → `25`. */
+function parseHeaderSizes(row: HmSizeGuideRow): number[] {
+  return row.row.slice(1).map((cell) => {
+    const match = /(\d+)/.exec(cell);
+    return match?.[1] ? Number.parseInt(match[1], 10) : Number.NaN;
+  });
+}
+
+/**
+ * Turn a captured size-guide response into a chart.
+ *
+ * @param sizes The size labels from the product page (`"32/32"`), which is what
+ *   the chart must be keyed by so it joins against `Product.availableSizes`.
+ *   When empty, the chart is keyed by waist alone.
+ */
+export function chartFromSizeGuide(
+  response: HmSizeGuideResponse,
+  sizes: string[] = [],
+): SizeChart | null {
+  const guide = response[0];
+  const table = guide?.sizeGuideOne?.[0]?.sizeTableData;
+  if (!guide || !table || table.length === 0) return null;
+
+  const headerRow = table.find((row) => HEADER_ROW.test(labelOf(row)));
+  if (!headerRow) return null;
+
+  const headerSizes = parseHeaderSizes(headerRow);
+
+  // --- Index the cm rows we understand -----------------------------------
+  const byMeasurement = new Map<MeasurementKey, string[]>();
+  /** inseam (inches) → that row's cells. */
+  const byLength = new Map<number, string[]>();
+
+  for (const row of table) {
+    const label = labelOf(row);
+    const cells = row.row.slice(1);
+
+    const lengthMatch = LENGTH_ROW.exec(label);
+    if (lengthMatch?.[1]) {
+      byLength.set(Number.parseInt(lengthMatch[1], 10), cells);
       continue;
     }
 
-    for (const value of Object.values(node)) queue.push({ node: value, depth: depth + 1 });
+    const mapped = CM_ROW_TO_MEASUREMENT.find((entry) => entry.pattern.test(label));
+    // Inch rows fall through here and are never read. That is deliberate:
+    // they carry vulgar fractions (`28½`) that no numeric parser should have
+    // to guess at, and every value is published in cm alongside.
+    if (mapped) byMeasurement.set(mapped.key, cells);
   }
 
-  return null;
-}
+  if (byMeasurement.size === 0 && byLength.size === 0) return null;
 
-/** Parse the `__NEXT_DATA__` script, if present. */
-export function parseNextData(doc: Document): unknown {
-  const script = doc.querySelector('script#__NEXT_DATA__');
-  const text = script?.textContent?.trim();
-  if (!text) return null;
+  // --- Build one row per product size ------------------------------------
+  const measurements: Record<string, SizeMeasurements> = {};
 
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
+  /** Read a cell for a given waist size. */
+  const cellFor = (cells: string[] | undefined, waistIn: number): MeasurementValue | null => {
+    if (!cells) return null;
+    const column = headerSizes.indexOf(waistIn);
+    if (column < 0) return null;
+    const cell = cells[column];
+    return cell ? parseMeasurementCell(cell) : null;
+  };
 
-/**
- * Last resort: read a size table already rendered into the DOM.
- *
- * Only fires if the user has opened the size-guide modal, so it will usually
- * find nothing. Kept because when it does fire the data is exact.
- */
-export function chartFromRenderedTable(doc: Document): Record<string, SizeMeasurements> | null {
-  const tables = doc.querySelectorAll('table');
+  const targets: Array<{ label: string; waistIn: number; inseamIn: number | null }> =
+    sizes.length > 0
+      ? sizes.flatMap((label) => {
+          const parsed = parseNumericSize(label);
+          return parsed ? [{ label, waistIn: parsed.waistIn, inseamIn: parsed.inseamIn }] : [];
+        })
+      : headerSizes
+          .filter((size) => Number.isFinite(size))
+          .map((size) => ({ label: `${size}"`, waistIn: size, inseamIn: null }));
 
-  for (const table of Array.from(tables)) {
-    const headerCells = Array.from(table.querySelectorAll('thead th, tr:first-child th'));
-    if (headerCells.length < 2) continue;
+  for (const target of targets) {
+    const row: SizeMeasurements = {};
 
-    // Column 0 is the size label; the rest name measurements.
-    const columns = headerCells.map(
-      (cell) => MEASUREMENT_ALIASES[normaliseKey(cell.textContent ?? '')],
-    );
-    if (!columns.slice(1).some(Boolean)) continue;
-
-    const rows: Record<string, SizeMeasurements> = {};
-
-    for (const tr of Array.from(table.querySelectorAll('tbody tr'))) {
-      const cells = Array.from(tr.querySelectorAll('td, th'));
-      const label = cells[0]?.textContent?.trim();
-      if (!label) continue;
-
-      const measurements: SizeMeasurements = {};
-      for (let i = 1; i < cells.length; i++) {
-        const key = columns[i];
-        if (!key) continue;
-        const value = toNumber(cells[i]?.textContent ?? '');
-        if (value !== null) measurements[key] = value;
-      }
-
-      if (Object.keys(measurements).length > 0) rows[label] = measurements;
+    for (const [key, cells] of byMeasurement) {
+      const value = cellFor(cells, target.waistIn);
+      if (value !== null) row[key] = value;
     }
 
-    if (Object.keys(rows).length >= 2) return rows;
+    // Join the length rows on the size label's inseam. Falling back to the
+    // regular 32" length matches H&M's own note that an unlabelled length
+    // means regular.
+    const inseam = target.inseamIn ?? 32;
+    const lengthCells = byLength.get(inseam) ?? byLength.get(32);
+    const inseamValue = cellFor(lengthCells, target.waistIn);
+    if (inseamValue !== null) row.inseam = inseamValue;
+
+    if (Object.keys(row).length > 0) measurements[target.label] = row;
   }
 
-  return null;
+  if (Object.keys(measurements).length === 0) return null;
+
+  return {
+    garmentType: garmentTypeFromGuideType(guide.sizeGuideType),
+    unit: 'cm',
+    // Read from the guide's own copy, not inferred: "Measure your waist at the
+    // narrowest point" describes a person, not a garment.
+    basis: 'body',
+    source: 'adapter',
+    retailerId: 'hm',
+    measurements,
+  };
+}
+
+/** True when the guide's own intro text describes measuring a person. */
+export function looksLikeBodyChart(guide: HmSizeGuide): boolean {
+  const text = (guide.introComponentItems ?? [])
+    .map((item) => `${item.title ?? ''} ${item.description ?? ''}`)
+    .join(' ')
+    .toLowerCase();
+
+  return /measure your|around the fullest|at the narrowest/.test(text);
 }
 
 export const hmAdapter: RetailerAdapter = {
@@ -225,27 +218,63 @@ export const hmAdapter: RetailerAdapter = {
   name: 'H&M',
   hostnames: ['hm.com', 'www2.hm.com'],
 
-  extractSizeChart(doc: Document): SizeChart | null {
-    const title = doc.querySelector('h1')?.textContent?.trim() ?? '';
-    const garmentType = guessGarmentType(title);
+  /**
+   * Fetch the size guide.
+   *
+   * Same-origin from the content script for the same reason as Zara: it is
+   * H&M's own endpoint on H&M's own page, and the backend has no session for it.
+   */
+  async fetchSizeChart(context: AdapterContext): Promise<SizeChart | null> {
+    const selected = context.product.colorways.find(
+      (c) => c.key === context.product.selectedColorwayKey,
+    );
+    const articleId = selected?.articleId ?? context.product.colorways[0]?.articleId;
 
-    const measurements = findMeasurementTable(parseNextData(doc)) ?? chartFromRenderedTable(doc);
+    if (!articleId) {
+      console.warn('[slip/hm] No article id on the product; cannot fetch the size guide.');
+      return null;
+    }
 
-    if (!measurements) return null;
+    let response: Response;
+    try {
+      response = await fetch(sizeGuideUrl(articleId), {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      });
+    } catch (e) {
+      console.warn('[slip/hm] size guide request failed:', e);
+      return null;
+    }
 
-    return {
-      garmentType,
-      // H&M publishes cm in every market we target. If an inches-only market
-      // turns up this must read the unit rather than assume — a silent 2.54x
-      // error would look plausible and be badly wrong.
-      unit: 'cm',
-      // H&M publishes both body and garment charts depending on the product
-      // line, and neither `__NEXT_DATA__` nor the rendered table reliably says
-      // which. 'unknown' is the honest answer: it costs confidence and shows a
-      // caveat, where a guess could invert the verdict outright.
-      basis: 'unknown',
-      source: 'adapter',
-      measurements,
-    };
+    if (!response.ok) {
+      console.warn(`[slip/hm] size guide returned HTTP ${response.status}`);
+      return null;
+    }
+
+    let body: HmSizeGuideResponse;
+    try {
+      body = (await response.json()) as HmSizeGuideResponse;
+    } catch {
+      console.warn('[slip/hm] size guide returned unparseable JSON');
+      return null;
+    }
+
+    const guide = body[0];
+    if (guide && !looksLikeBodyChart(guide)) {
+      // Loud, because basis is the one field that can invert a verdict. If H&M
+      // ever ships a garment chart through this endpoint we want to know
+      // before it silently reads as a body chart.
+      console.warn(
+        '[slip/hm] Size guide intro text does not read as body measurements; ' +
+          'basis: "body" may be wrong for this product.',
+      );
+    }
+
+    return chartFromSizeGuide(body, context.product.availableSizes);
   },
 };
+
+/** Exported for tests: inches → centimetres, for nominal size labels. */
+export function inchesToCm(inches: number): number {
+  return inches * CM_PER_INCH;
+}

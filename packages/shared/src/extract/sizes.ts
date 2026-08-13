@@ -21,32 +21,50 @@ const MAX_INSEAM_IN = 40;
 
 export interface NumericSize {
   waistIn: number;
-  inseamIn: number;
+  /** Null when the label states a waist only, e.g. Zara's `"28 (US 28)"`. */
+  inseamIn: number | null;
+  /** The label exactly as the retailer wrote it, for display. */
+  raw: string;
 }
 
 /**
- * Parse a `waist/inseam` size label.
+ * Parse a numeric size label.
  *
- * Accepts the separators retailers actually use — `32/32`, `32x32`, `32 x 32`,
- * `W32 L32` — and rejects anything outside plausible human denim ranges, so a
- * label like `"1/2"` (a fractional size) does not silently become a 1-inch waist.
+ * Two shapes in the wild, both handled:
  *
- * @returns null when the label is not a waist/inseam pair.
+ *   - **waist/inseam** — H&M's `"32/32"`, plus `32x32`, `W32 L32`, `32-32`.
+ *   - **waist only** — Zara's `"28 (US 28)"`, and bare `"32"`.
+ *
+ * Values outside plausible denim ranges are rejected, so a fractional size
+ * label like `"1/2"` does not silently become a 1-inch waist.
+ *
+ * @returns null when the label carries no usable waist measurement.
  */
 export function parseNumericSize(label: string): NumericSize | null {
-  const normalised = label.trim().toLowerCase().replace(/\s+/g, '');
+  const raw = label.trim();
+  const normalised = raw.toLowerCase().replace(/\s+/g, '');
 
   // 32/32 · 32x32 · w32l32 · 32-32
-  const match = /^w?(\d{2})(?:\/|x|-|l)(\d{2})$/.exec(normalised);
-  if (!match?.[1] || !match[2]) return null;
+  const pair = /^w?(\d{2})(?:\/|x|-|l)(\d{2})$/.exec(normalised);
+  if (pair?.[1] && pair[2]) {
+    const waistIn = Number.parseInt(pair[1], 10);
+    const inseamIn = Number.parseInt(pair[2], 10);
 
-  const waistIn = Number.parseInt(match[1], 10);
-  const inseamIn = Number.parseInt(match[2], 10);
+    if (waistIn < MIN_WAIST_IN || waistIn > MAX_WAIST_IN) return null;
+    if (inseamIn < MIN_INSEAM_IN || inseamIn > MAX_INSEAM_IN) return null;
 
-  if (waistIn < MIN_WAIST_IN || waistIn > MAX_WAIST_IN) return null;
-  if (inseamIn < MIN_INSEAM_IN || inseamIn > MAX_INSEAM_IN) return null;
+    return { waistIn, inseamIn, raw };
+  }
 
-  return { waistIn, inseamIn };
+  // 28 (US 28) · 28 (EU 40) · 28
+  const single = /^w?(\d{2})(?:\((?:us|eu|uk)?\d*\))?$/.exec(normalised);
+  if (single?.[1]) {
+    const waistIn = Number.parseInt(single[1], 10);
+    if (waistIn < MIN_WAIST_IN || waistIn > MAX_WAIST_IN) return null;
+    return { waistIn, inseamIn: null, raw };
+  }
+
+  return null;
 }
 
 /** Whether a set of size labels is numeric waist/inseam sizing. */
@@ -78,7 +96,8 @@ export function sizeChartFromNumericSizes(sizes: string[]): SizeChart | null {
 
     measurements[size] = {
       waist: parsed.waistIn * CM_PER_INCH,
-      inseam: parsed.inseamIn * CM_PER_INCH,
+      // Absent for waist-only labels like Zara's "28 (US 28)".
+      ...(parsed.inseamIn !== null ? { inseam: parsed.inseamIn * CM_PER_INCH } : {}),
     };
   }
 

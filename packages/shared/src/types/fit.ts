@@ -33,7 +33,9 @@ export type FitCaveat =
   | 'garment_type_unknown'
   | 'chart_from_llm_fallback'
   | 'few_comparable_measurements'
-  | 'relies_on_estimated_circumference';
+  | 'relies_on_estimated_circumference'
+  /** The retailer's published range straddles two verdicts for this body. */
+  | 'size_range_spans_verdicts';
 
 /**
  * One dimension's contribution to a fit verdict.
@@ -56,6 +58,11 @@ export interface MeasurementDelta {
   garmentCm: number;
   /** `garmentCm - bodyCm`. Negative = tight. */
   deltaCm: number;
+  /**
+   * Present when the retailer published an interval rather than a scalar.
+   * Both bounds are scored; `verdict` reflects the tighter reading.
+   */
+  garmentRangeCm?: { min: number; max: number };
   /** This dimension's verdict in isolation, before reduction. */
   verdict: FitVerdict;
   /** Unit the retailer originally published, for display only. */
