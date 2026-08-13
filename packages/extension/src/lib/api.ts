@@ -9,8 +9,12 @@ import type {
   FitRequest,
   FitResponse,
   HealthResponse,
+  MigrateBodyProfileRequest,
+  MigrateBodyProfileResponse,
   ParseSizeChartRequest,
   ParseSizeChartResponse,
+  UpdateCartItemRequest,
+  UpdateCartItemResponse,
   VtoRequest,
   VtoResponse,
   VtoStatusResponse,
@@ -37,11 +41,21 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * The caller supplies a token when it has one.
+ *
+ * Deliberately a parameter rather than module state: most of this API is
+ * reachable signed out, and a client that silently attached a stale token
+ * would turn an anonymous try-on into a 401.
+ */
+export type AccessToken = string | null | undefined;
+
+async function request<T>(path: string, init?: RequestInit, token?: AccessToken): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },
   });
@@ -58,8 +72,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-function post<T>(path: string, body: unknown): Promise<T> {
-  return request<T>(path, { method: 'POST', body: JSON.stringify(body) });
+function post<T>(path: string, body: unknown, token?: AccessToken): Promise<T> {
+  return request<T>(path, { method: 'POST', body: JSON.stringify(body) }, token);
 }
 
 /** URL of the shared scan page. Loaded in an iframe by the side panel. */
@@ -79,8 +93,22 @@ export const api = {
   parseSizeChart: (body: ParseSizeChartRequest) =>
     post<ParseSizeChartResponse>('/parse-size-chart', body),
 
-  listCart: () => request<CartListResponse>('/cart'),
-  addCartItem: (body: AddCartItemRequest) => post<AddCartItemResponse>('/cart', body),
-  deleteCartItem: (id: string) =>
-    request<DeleteCartItemResponse>(`/cart/${id}`, { method: 'DELETE' }),
+  // --- Cart: the only surface that requires a session --------------------
+  listCart: (token: AccessToken) => request<CartListResponse>('/cart', undefined, token),
+
+  addCartItem: (body: AddCartItemRequest, token: AccessToken) =>
+    post<AddCartItemResponse>('/cart', body, token),
+
+  updateCartItemSize: (id: string, selectedSize: string, token: AccessToken) =>
+    request<UpdateCartItemResponse>(
+      `/cart/${id}`,
+      { method: 'PATCH', body: JSON.stringify({ selectedSize } satisfies UpdateCartItemRequest) },
+      token,
+    ),
+
+  deleteCartItem: (id: string, token: AccessToken) =>
+    request<DeleteCartItemResponse>(`/cart/${id}`, { method: 'DELETE' }, token),
+
+  migrateBodyProfile: (body: MigrateBodyProfileRequest, token: AccessToken) =>
+    post<MigrateBodyProfileResponse>('/body-profile/migrate', body, token),
 };

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   garmentCategoryFor,
   isPersisted,
@@ -8,6 +8,8 @@ import {
 import { onMessage, sendToTab } from '../lib/messages.js';
 import { SCAN_URL, api } from '../lib/api.js';
 import { useSlipStore } from './store.js';
+import { useAuth } from './useAuth.js';
+import { CartView } from './CartView.js';
 
 /** Copy for the caveats the fit engine can raise. */
 const CAVEAT_COPY: Record<FitCaveat, string> = {
@@ -22,14 +24,22 @@ const CAVEAT_COPY: Record<FitCaveat, string> = {
     "You're right on the boundary of this retailer's published size range — it could go either way.",
 };
 
+type Tab = 'product' | 'cart';
+
 /**
  * Side panel root.
  *
- * Renders the flow: scan (once) → detect → size → fit → try on → save.
- * The scan step is an iframe over the backend's `/scan` page, which is the
- * same page the mobile app loads in a WebView.
+ * ## Where the sign-in wall is, and is not
+ *
+ * Scan, detect, fit, try on — all of it works signed out. The only thing that
+ * asks for an account is *saving*, and it asks at the moment the user tries to
+ * save rather than up front. Someone can see the entire point of the product
+ * before deciding whether it is worth an account.
  */
 export function App() {
+  const [tab, setTab] = useState<Tab>('product');
+  const auth = useAuth();
+
   const {
     product,
     sizeChart,
@@ -106,20 +116,19 @@ export function App() {
   // The panel can open long after the content script scanned, and MV3 gives us
   // no reliable place to cache that scan — so ask for a fresh one on mount.
   useEffect(() => {
-    void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-      if (tab?.id != null) sendToTab(tab.id, { type: 'REQUEST_RESCAN' });
+    void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab_]) => {
+      if (tab_?.id != null) sendToTab(tab_.id, { type: 'REQUEST_RESCAN' });
     });
   }, []);
 
   async function handleEstimateFit() {
     if (!sizeChart || !bodyProfileId) return;
     try {
+      const adapterId = useSlipStore.getState().adapterId;
       const res = await api.estimateFit({
         bodyProfileId,
         sizeChart,
-        ...(useSlipStore.getState().adapterId
-          ? { retailerId: useSlipStore.getState().adapterId! }
-          : {}),
+        ...(adapterId ? { retailerId: adapterId } : {}),
       });
       setFitEstimates(res.estimates, res.recommendedSize);
     } catch (e) {
@@ -144,6 +153,7 @@ export function App() {
     setTryOnError(null);
 
     try {
+      // No token: try-on is deliberately reachable signed out.
       const started = await api.startTryOn({
         bodyProfileId,
         garmentImageUrl: product.imageUrls[0] ?? '',
@@ -151,7 +161,6 @@ export function App() {
         garmentCategory: category,
       });
 
-      // Poll until terminal. The backend re-hosts the result on success.
       let state = started;
       while (state.status === 'pending' || state.status === 'processing') {
         await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -171,33 +180,42 @@ export function App() {
   }
 
   async function handleSaveToCart() {
-    if (!product || !selectedSize) return;
+    if (!product || !selectedSize || !auth.accessToken) return;
     try {
-      await api.addCartItem({
-        product,
-        selectedSize,
-        // Only a persisted result may be saved. An ephemeral YouCam URL dies
-        // in two hours, so the type refuses it and we simply save without the
-        // image rather than storing something that will break.
-        tryOnResult: tryOnResult && isPersisted(tryOnResult) ? tryOnResult : null,
-      });
+      await api.addCartItem(
+        {
+          product,
+          selectedSize,
+          // Only a persisted result may be saved — an ephemeral YouCam URL dies
+          // in two hours, so the type refuses it and we save without the image
+          // rather than storing something that will break.
+          tryOnResult: tryOnResult && isPersisted(tryOnResult) ? tryOnResult : null,
+        },
+        auth.accessToken,
+      );
+      setTab('cart');
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
   // --- Onboarding gate ---------------------------------------------------
-  if (showScan || !bodyProfileId) {
+  if (showScan || (!bodyProfileId && tab === 'product')) {
     return (
       <main className="slip">
-        <h1>Slip</h1>
+        <Header auth={auth} tab={tab} setTab={setTab} />
         {showScan ? (
-          <iframe className="scan" src={SCAN_URL} title="Body scan" allow="camera; microphone" />
+          <iframe
+            className="scan"
+            src={auth.accessToken ? `${SCAN_URL}?token=${auth.accessToken}` : SCAN_URL}
+            title="Body scan"
+            allow="camera"
+          />
         ) : (
           <section>
             <p className="muted">
-              Slip needs a quick body scan before it can estimate fit or run a try-on. It takes two
-              photos and about a minute — the full-body one never leaves your device.
+              Slip needs a quick body scan before it can estimate fit or run a try-on. Two photos,
+              about a minute — the full-body one never leaves your device. No account needed.
             </p>
             <button type="button" onClick={() => setShowScan(true)}>
               Start body scan
@@ -208,10 +226,19 @@ export function App() {
     );
   }
 
+  if (tab === 'cart') {
+    return (
+      <main className="slip">
+        <Header auth={auth} tab={tab} setTab={setTab} />
+        {auth.accessToken ? <CartView accessToken={auth.accessToken} /> : <SignIn auth={auth} />}
+      </main>
+    );
+  }
+
   if (!product) {
     return (
       <main className="slip">
-        <h1>Slip</h1>
+        <Header auth={auth} tab={tab} setTab={setTab} />
         <p className="muted">
           Open a product page on a supported retailer and Slip will pick it up.
         </p>
@@ -223,7 +250,7 @@ export function App() {
 
   return (
     <main className="slip">
-      <h1>Slip</h1>
+      <Header auth={auth} tab={tab} setTab={setTab} />
 
       <section>
         <h2>{product.title}</h2>
@@ -286,8 +313,6 @@ export function App() {
 
         {tryOnResult && <img className="tryon" src={tryOnResult.url} alt="Virtual try-on result" />}
 
-        {/* An ephemeral result is viewable but not savable — say so rather
-            than letting the save button fail silently. */}
         {tryOnResult && !isPersisted(tryOnResult) && (
           <p className="caveat">
             Preview only — this image expires shortly and won&apos;t be saved with the item.
@@ -298,12 +323,117 @@ export function App() {
       </section>
 
       <section>
-        <button type="button" onClick={() => void handleSaveToCart()} disabled={!selectedSize}>
-          Save to universal cart
-        </button>
+        {auth.signedIn ? (
+          <button type="button" onClick={() => void handleSaveToCart()} disabled={!selectedSize}>
+            Save to universal cart
+          </button>
+        ) : (
+          // The wall appears here and nowhere earlier.
+          <>
+            <p className="muted">Sign in to keep this in your cart across every store.</p>
+            <SignIn auth={auth} compact />
+          </>
+        )}
       </section>
 
       {error && <p className="error">{error}</p>}
     </main>
+  );
+}
+
+function Header({
+  auth,
+  tab,
+  setTab,
+}: {
+  auth: ReturnType<typeof useAuth>;
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+}) {
+  return (
+    <header className="slip-header">
+      <h1>Slip</h1>
+      <nav>
+        <button
+          type="button"
+          className={tab === 'product' ? 'tab active' : 'tab'}
+          onClick={() => setTab('product')}
+        >
+          This item
+        </button>
+        <button
+          type="button"
+          className={tab === 'cart' ? 'tab active' : 'tab'}
+          onClick={() => setTab('cart')}
+        >
+          Cart
+        </button>
+      </nav>
+      {auth.signedIn && (
+        <button type="button" className="link" onClick={() => void auth.signOut()}>
+          Sign out
+        </button>
+      )}
+    </header>
+  );
+}
+
+function SignIn({
+  auth,
+  compact = false,
+}: {
+  auth: ReturnType<typeof useAuth>;
+  compact?: boolean;
+}) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  if (!auth.configured) {
+    return (
+      <p className="muted">
+        Accounts aren&apos;t configured in this build, so nothing can be saved. Try-on still works.
+      </p>
+    );
+  }
+
+  return (
+    <section>
+      {!compact && <h3>Sign in</h3>}
+
+      <button type="button" onClick={() => void auth.signInWithGoogle()} disabled={auth.busy}>
+        {auth.busy ? 'Working…' : 'Continue with Google'}
+      </button>
+
+      {showPassword ? (
+        <>
+          <input
+            type="email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => void auth.signInWithPassword(email, password)}
+            disabled={auth.busy}
+          >
+            Sign in
+          </button>
+        </>
+      ) : (
+        <button type="button" className="link" onClick={() => setShowPassword(true)}>
+          Use email and password instead
+        </button>
+      )}
+
+      {auth.error && <p className="error">{auth.error}</p>}
+    </section>
   );
 }

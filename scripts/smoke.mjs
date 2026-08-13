@@ -251,34 +251,81 @@ check('refusal has honest user-facing copy', /worn/i.test(flatOnly.body?.error?.
 console.log(`    "${flatOnly.body?.error?.userMessage}"`);
 
 // ---------------------------------------------------------------------------
+section('Auth boundary — saving is gated, trying on is not');
+
+// The product decision, asserted: everything except the cart works signed out.
+const openRoutes = [
+  ['GET', '/health'],
+  ['POST', '/body-profile'],
+  ['POST', '/vto'],
+  ['POST', '/fit'],
+];
+
+for (const [method, path] of openRoutes) {
+  const res = await req(path, method === 'GET' ? undefined : { method, body: '{}' });
+  check(`${method} ${path} is reachable signed out`, res.status !== 401, `got ${res.status}`);
+}
+
+const cartUnauthed = await req('/cart');
+check('GET /cart requires a session', cartUnauthed.status === 401, `got ${cartUnauthed.status}`);
+check(
+  'the 401 explains that try-on still works',
+  /without an account/i.test(cartUnauthed.body?.error?.message ?? ''),
+);
+console.log(`    "${cartUnauthed.body?.error?.message}"`);
+
+const cartWriteUnauthed = await req('/cart', { method: 'POST', body: '{}' });
+check(
+  'POST /cart requires a session',
+  cartWriteUnauthed.status === 401,
+  `got ${cartWriteUnauthed.status}`,
+);
+
+// ---------------------------------------------------------------------------
 section('Cart durability rule');
 
-const ephemeral = await req('/cart', {
-  method: 'POST',
-  body: JSON.stringify({
-    product: {
-      id: 'p1',
-      retailer: 'zara',
-      productUrl: 'https://www.zara.com/x',
-      title: 'Shirt',
-      brand: 'Zara',
-      price: 1,
-      currency: 'USD',
-      imageUrls: ['https://example.com/a.jpg'],
-      modelWornImageUrl: null,
-      availableSizes: ['M'],
-      sizeChart: null,
-    },
-    selectedSize: 'M',
-    tryOnResult: { kind: 'ephemeral', url: 'https://yce.example/x.jpg', expiresAt: 'now' },
-  }),
-});
-check('cart refuses an ephemeral try-on URL', ephemeral.status === 422, `got ${ephemeral.status}`);
-check(
-  'refusal explains the 2-hour expiry',
-  ephemeral.body?.error?.code === 'storage_required_for_cart',
-  ephemeral.body?.error?.code,
-);
+const token = process.env.SMOKE_ACCESS_TOKEN;
+
+if (!token) {
+  console.log(
+    '    \x1b[33m○ SKIPPED\x1b[0m — needs a signed-in token. Run `pnpm seed`, sign in as the\n' +
+      '      demo account, and rerun with SMOKE_ACCESS_TOKEN=<jwt>.\n' +
+      '      The rule is still enforced by the type, a unit test, and a DB CHECK constraint.',
+  );
+} else {
+  const ephemeral = await req('/cart', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      product: {
+        id: 'p1',
+        retailer: 'zara',
+        productUrl: 'https://www.zara.com/x',
+        title: 'Shirt',
+        brand: 'Zara',
+        price: 1,
+        currency: 'USD',
+        imageUrls: ['https://example.com/a.jpg'],
+        modelWornImageUrl: null,
+        availableSizes: ['M'],
+        sizeChart: null,
+      },
+      selectedSize: 'M',
+      tryOnResult: { kind: 'ephemeral', url: 'https://yce.example/x.jpg', expiresAt: 'now' },
+    }),
+  });
+
+  check(
+    'cart refuses an ephemeral try-on URL',
+    ephemeral.status === 422,
+    `got ${ephemeral.status}`,
+  );
+  check(
+    'refusal explains the 2-hour expiry',
+    ephemeral.body?.error?.code === 'storage_required_for_cart',
+    ephemeral.body?.error?.code,
+  );
+}
 
 // ---------------------------------------------------------------------------
 section('Webhook signature verification');

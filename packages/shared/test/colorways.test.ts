@@ -41,7 +41,11 @@ describe('colourway grouping — the two-articles-one-name bug', () => {
     const darkBlue = colorways.filter((c) => c.color === 'Dark denim blue');
 
     expect(darkBlue).toHaveLength(2);
-    expect(darkBlue.map((c) => c.articleId).sort()).toEqual(['1348295002', '1348295003']);
+    expect(darkBlue.map((c) => c.articleId).sort()).toEqual(HM_EXPECTED.collidingArticles);
+
+    // 24 variants under one name — the merge this test exists to prevent.
+    const merged = variants.filter((v) => v.color === 'Dark denim blue');
+    expect(merged).toHaveLength(HM_EXPECTED.darkDenimBlueVariants);
   });
 
   it('never puts a duplicate size in one colourway', () => {
@@ -56,8 +60,9 @@ describe('colourway grouping — the two-articles-one-name bug', () => {
     const colorways = groupByColor(variants);
     const [a, b] = colorways.filter((c) => c.color === 'Dark denim blue');
 
-    expect(a!.imageUrls).toHaveLength(4);
-    expect(b!.imageUrls).toHaveLength(4);
+    // The captured images: cc77... for 1348295002, 73db... for 1348295003.
+    expect(a!.imageUrls[0]).toContain('cc7727ed');
+    expect(b!.imageUrls[0]).toContain('73dbe072');
     // No overlap — this is what makes the VTO garment image deterministic.
     expect(a!.imageUrls.some((url) => b!.imageUrls.includes(url))).toBe(false);
   });
@@ -67,6 +72,33 @@ describe('colourway grouping — the two-articles-one-name bug', () => {
     const urls = colorways.map((c) => c.productUrl);
     expect(new Set(urls).size).toBe(HM_EXPECTED.colorwayCount);
     expect(urls).toContain('https://www2.hm.com/en_us/productpage.1348295002.html');
+    expect(urls).toContain('https://www2.hm.com/en_us/productpage.1348295003.html');
+  });
+
+  it('finds every article in page order', () => {
+    const colorways = groupByColor(variants);
+    expect(colorways.map((c) => c.articleId)).toEqual(HM_EXPECTED.articles);
+  });
+
+  it('applies out-of-stock per article, not per colour name', () => {
+    // The two Dark denim blue articles have different sold-out sizes (1 vs 4).
+    // Merging them would smear both sets across a single size list.
+    const colorways = groupByColor(variants);
+    for (const colorway of colorways) {
+      const expectedOut =
+        HM_EXPECTED.outOfStockByArticle[
+          colorway.articleId as keyof typeof HM_EXPECTED.outOfStockByArticle
+        ];
+      expect(colorway.availableSizes).toHaveLength(HM_EXPECTED.sizeCount - expectedOut);
+    }
+  });
+
+  it('normalises a string image field into a one-entry gallery', () => {
+    // H&M publishes `image` as a bare string, not an array.
+    const colorways = groupByColor(variants);
+    for (const colorway of colorways) {
+      expect(colorway.imageUrls).toHaveLength(1);
+    }
   });
 
   it('gives every colourway a unique stable key', () => {
@@ -121,9 +153,9 @@ describe('product from the corrected grouping', () => {
     })!;
 
     expect(product.colorways).toHaveLength(HM_EXPECTED.colorwayCount);
-    expect(product.selectedColorwayKey).toBe('1348295002::Dark denim blue');
-    // 12 sizes minus the 2 sold out on this article.
-    expect(product.availableSizes).toHaveLength(10);
+    // First article in page order is Denim black, fully in stock.
+    expect(product.selectedColorwayKey).toBe('1348295001::Denim black');
+    expect(product.availableSizes).toHaveLength(HM_EXPECTED.sizeCount);
     expect(new Set(product.availableSizes).size).toBe(product.availableSizes.length);
   });
 
@@ -131,5 +163,10 @@ describe('product from the corrected grouping', () => {
     const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, { productUrl: HM_URL })!;
     expect(product.sizeChart?.source).toBe('derived-from-size-label');
     expect(HM_SIZES).toHaveLength(HM_EXPECTED.sizeCount);
+  });
+
+  it('reads the group id from productGroupID, which is not an article id', () => {
+    const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, { productUrl: HM_URL })!;
+    expect(product.id).toBe('1348295');
   });
 });

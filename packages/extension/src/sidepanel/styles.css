@@ -111,3 +111,76 @@ ul {
   border-left: 2px solid currentColor;
   padding-left: 10px;
 }
+
+.slip-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.slip-header nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.tab {
+  padding: 5px 10px;
+  font-size: 0.85rem;
+  border-radius: 6px;
+  opacity: 0.6;
+}
+
+.tab.active {
+  opacity: 1;
+  font-weight: 600;
+}
+
+.link {
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
+.retailer-group {
+  margin-top: 16px;
+}
+
+.retailer-group h4 {
+  font-size: 0.9rem;
+  margin: 0 0 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid currentColor;
+}
+
+.cart-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cart-items li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.cart-item-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cart-thumb {
+  width: 52px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 6px;
+}

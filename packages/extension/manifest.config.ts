@@ -47,6 +47,12 @@ export default defineManifest({
     'tabs',
     // Fires when a retailer SPA navigates without a full page load.
     'webNavigation',
+    /**
+     * Sign-in. `launchWebAuthFlow` opens the provider's flow in a managed
+     * window and hands back the callback URL, which is what makes OAuth
+     * workable in an extension without hosting a token hand-off page.
+     */
+    'identity',
   ],
 
   host_permissions: hostMatches,

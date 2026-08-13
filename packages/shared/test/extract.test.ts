@@ -63,9 +63,10 @@ describe('product extraction', () => {
       retailer: 'hm',
     })!;
 
-    expect(product.id).toBe('1348295003');
+    // productGroupID is the group, not an article id.
+    expect(product.id).toBe('1348295');
     expect(product.brand).toBe('H&M');
-    expect(product.selectedColor).toBe('Dark denim blue');
+    expect(product.selectedColor).toBe('Denim black');
     expect(product.availableSizes).toEqual(product.colorways[0]!.availableSizes);
     expect(product.imageUrls).toEqual(product.colorways[0]!.imageUrls);
   });
@@ -80,10 +81,11 @@ describe('product extraction', () => {
   it('honours a preferred colour', () => {
     const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, {
       productUrl: HM_URL,
-      preferredColor: 'Denim black',
+      preferredColor: 'Denim gray',
     })!;
-    expect(product.selectedColor).toBe('Denim black');
-    expect(product.imageUrls[0]).toContain('1348295004');
+    expect(product.selectedColor).toBe('Denim gray');
+    // Article 1348295004's captured image.
+    expect(product.imageUrls[0]).toContain('28cc8eb0');
   });
 
   it('re-selects a colourway and refreshes every derived field', () => {
@@ -91,10 +93,9 @@ describe('product extraction', () => {
     const gray = withSelectedColor(product, 'Denim gray');
 
     expect(gray.selectedColor).toBe('Denim gray');
-    expect(gray.imageUrls[0]).toContain('1348295005');
-    expect(gray.imageCandidates[0]!.url).toBe(
-      gray.imageUrls.find((u) => u.includes('model-front')),
-    );
+    expect(gray.selectedColorwayKey).toBe('1348295004::Denim gray');
+    expect(gray.imageUrls[0]).toContain('28cc8eb0');
+    expect(gray.imageCandidates[0]!.url).toBe(gray.imageUrls[0]);
   });
 
   it('returns null rather than a half-filled product', () => {
@@ -203,7 +204,8 @@ describe('numeric size parsing', () => {
     const product = productFromProductGroup(HM_JEANS_PRODUCT_GROUP, { productUrl: HM_URL })!;
     expect(product.sizeChart).not.toBeNull();
     expect(product.sizeChart!.source).toBe('derived-from-size-label');
-    expect(Object.keys(product.sizeChart!.measurements)).toHaveLength(10);
+    // Denim black is fully in stock: all 12 sizes.
+    expect(Object.keys(product.sizeChart!.measurements)).toHaveLength(12);
   });
 
   it('does not invent a chart for alpha sizes', () => {

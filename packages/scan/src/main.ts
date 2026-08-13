@@ -22,6 +22,10 @@ import { detectPose } from './pose.js';
  * The full-body photo is never uploaded anywhere — only its 33 landmarks are
  * sent. The portrait is uploaded once and exchanged for a `file_id` reusable
  * for 30 days.
+ *
+ * Loaded in an iframe by the extension's side panel. It no longer needs to work
+ * in a React Native WebView — mobile is out of scope for this submission — so
+ * there is exactly one host to support.
  */
 
 const API_BASE = new URL('..', location.href).href.replace(/\/$/, '');
@@ -49,14 +53,18 @@ const state: State = {
 const app = document.getElementById('app')!;
 let stream: MediaStream | null = null;
 
-/** Tell whoever embedded us that onboarding finished. */
+/**
+ * The access token, when the side panel passed one.
+ *
+ * Cookies are not shared with the extension's origin, so the session has to be
+ * handed over explicitly rather than assumed. Absent is the normal case: the
+ * scan runs before any sign-in prompt.
+ */
+const ACCESS_TOKEN = new URLSearchParams(location.search).get('token');
+
+/** Tell the embedding side panel that onboarding finished. */
 function notifyHost(profileId: string): void {
-  const message = { type: 'SLIP_SCAN_COMPLETE', profileId };
-  // Extension side panel (iframe) and mobile WebView listen differently.
-  window.parent?.postMessage(message, '*');
-  (
-    window as unknown as { ReactNativeWebView?: { postMessage(data: string): void } }
-  ).ReactNativeWebView?.postMessage(JSON.stringify(message));
+  window.parent?.postMessage({ type: 'SLIP_SCAN_COMPLETE', profileId }, '*');
 }
 
 async function startCamera(): Promise<MediaStream> {
@@ -98,7 +106,10 @@ async function submit(): Promise<void> {
   try {
     const response = await fetch(`${API_BASE}/body-profile`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(ACCESS_TOKEN ? { Authorization: `Bearer ${ACCESS_TOKEN}` } : {}),
+      },
       body: JSON.stringify({
         heightCm: state.heightCm,
         poseLandmarks: state.fullBodyPose.landmarks,

@@ -20,6 +20,11 @@ const envSchema = z.object({
   // Supabase — service-role key bypasses RLS, never leaves this process.
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+  /**
+   * Anon key. Used to build clients that act *as the user*, so RLS applies.
+   * Public by design — RLS is what protects the data.
+   */
+  SUPABASE_ANON_KEY: z.string().optional(),
   SUPABASE_STORAGE_BUCKET: z.string().default('try-on-results'),
 
   // LLM fallback for size-chart parsing.

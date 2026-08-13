@@ -1,0 +1,848 @@
+{
+  "_captured": {
+    "source": "https://www2.hm.com/en_us/productpage.1348295003.html (script[type=application/ld+json])",
+    "note": "All 48 variants verbatim. THE KEY CASE: 4 distinct articles but only 3 distinct color NAMES - 1348295002 and 1348295003 are both 'Dark denim blue' with different images and different offers.url. Grouping by color name yields 3 colorways with duplicate sizes; grouping by article yields the correct 4.",
+    "counts": {
+      "variants": 48,
+      "articles": 4,
+      "distinctColorNames": 3,
+      "distinctSizes": 12,
+      "inStock": 42,
+      "outOfStock": 6
+    }
+  },
+  "@context": "https://schema.org/",
+  "@type": "ProductGroup",
+  "name": "Wide-Leg Jeans",
+  "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+  "brand": {
+    "@type": "Brand",
+    "name": "H&M"
+  },
+  "productGroupID": "1348295",
+  "material": "Cotton",
+  "pattern": "Solid-color",
+  "audience": {
+    "@type": "PeopleAudience",
+    "suggestedGender": "male"
+  },
+  "variesBy": ["https://schema.org/color", "https://schema.org/size"],
+  "hasVariant": [
+    {
+      "@type": "Product",
+      "sku": "1348295001013",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "28/30",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001014",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "28/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001017",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "29/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001020",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "30/30",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001021",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "30/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001025",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "31/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001028",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "32/30",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001029",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "32/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001033",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "33/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001037",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "34/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001041",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "36/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295001045",
+      "name": "Wide-Leg Jeans - Denim black",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim black",
+      "size": "38/32",
+      "image": "https://image.hm.com/assets/hm/af/8d/af8d32dfd2bfe0e8bf35d7bf32d2d92a370862bf.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295001.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002013",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "28/30",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002014",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "28/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002017",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "29/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002020",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "30/30",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002021",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "30/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002025",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "31/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002028",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "32/30",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002029",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "32/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/OutOfStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002033",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "33/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002037",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "34/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002041",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "36/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295002045",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "38/32",
+      "image": "https://image.hm.com/assets/hm/cc/77/cc7727ed7c7d5ab22e758e8df77efe90b4c96ce9.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295002.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003013",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "28/30",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/OutOfStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003014",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "28/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/OutOfStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003017",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "29/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/OutOfStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003020",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "30/30",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003021",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "30/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003025",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "31/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003028",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "32/30",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003029",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "32/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/OutOfStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003033",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "33/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003037",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "34/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003041",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "36/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295003045",
+      "name": "Wide-Leg Jeans - Dark denim blue",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Dark denim blue",
+      "size": "38/32",
+      "image": "https://image.hm.com/assets/hm/73/db/73dbe07211c0410855b6cb5576f59e1e03adf3f1.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295003.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004013",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "28/30",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/OutOfStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004014",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "28/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004017",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "29/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004020",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "30/30",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004021",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "30/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004025",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "31/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004028",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "32/30",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004029",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "32/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004033",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "33/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004037",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "34/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004041",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "36/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    },
+    {
+      "@type": "Product",
+      "sku": "1348295004045",
+      "name": "Wide-Leg Jeans - Denim gray",
+      "description": "5-pocket jeans in rigid cotton denim with a loose fit from seat to hem. Regular waist, zip fly with button, dropped gusset, and wide legs.",
+      "color": "Denim gray",
+      "size": "38/32",
+      "image": "https://image.hm.com/assets/hm/28/cc/28cc8eb01f718815f6c01460b1a4d7c964dc10e0.jpg?imwidth=768",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "price": 49.99,
+        "priceCurrency": "USD",
+        "url": "https://www2.hm.com/en_us/productpage.1348295004.html"
+      }
+    }
+  ]
+}

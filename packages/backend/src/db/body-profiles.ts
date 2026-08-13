@@ -15,6 +15,8 @@ import { getSupabase } from './supabase.js';
 
 /** A profile plus the portrait bytes we hold for YouCam upload. */
 export interface StoredBodyProfile extends BodyProfile {
+  /** Set when this row came from a migrated anonymous scan. */
+  clientProfileId?: string | null;
   /**
    * The upper-body portrait, retained only until it has been uploaded to
    * YouCam and exchanged for a `file_id`. Not the full-body scan photo —
@@ -26,7 +28,11 @@ export interface StoredBodyProfile extends BodyProfile {
 
 const memory = new Map<string, StoredBodyProfile>();
 
-export async function saveBodyProfile(profile: StoredBodyProfile): Promise<StoredBodyProfile> {
+export async function saveBodyProfile(
+  profile: StoredBodyProfile,
+  clientProfileId?: string,
+): Promise<StoredBodyProfile> {
+  if (clientProfileId) profile.clientProfileId = clientProfileId;
   memory.set(profile.id, profile);
 
   if (hasSupabaseCredentials) {
@@ -72,6 +78,7 @@ export async function getBodyProfile(id: string): Promise<StoredBodyProfile | nu
     measurements: data.measurements,
     youcamFileId: data.youcam_file_id,
     youcamFileExpiresAt: data.youcam_file_expires_at,
+    clientProfileId: data.client_profile_id ?? null,
     createdAt: data.created_at,
   };
 }
@@ -92,4 +99,130 @@ export async function saveYouCamFileRef(profileId: string, ref: PersonFileRef): 
 
     if (error) throw new Error(`Failed to save YouCam file ref: ${error.message}`);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Anonymous → signed-in migration
+// ---------------------------------------------------------------------------
+
+export interface MigrateInput {
+  userId: string;
+  /** The local profile's id. The idempotency key. */
+  clientProfileId: string;
+  heightCm: number;
+  poseLandmarks: BodyProfile['poseLandmarks'];
+  poseWorldLandmarks: BodyProfile['poseWorldLandmarks'];
+  measurements: BodyProfile['measurements'];
+  tryOnPortraitBytes?: ArrayBuffer;
+  tryOnPortraitContentType?: string;
+}
+
+/**
+ * Decide what a migration should do, given what is already stored.
+ *
+ * Pure, and separated from the I/O on purpose: this is the logic that can
+ * silently lose a user's only body scan, and it is worth being able to test
+ * without a database. The three cases are:
+ *
+ *   - nothing stored              → insert
+ *   - this exact scan stored      → no-op, return the existing row
+ *   - a *different* scan stored   → still a no-op
+ *
+ * The last case is the subtle one. Arriving with a local scan when the account
+ * already has one means the user scanned on another machine, or scanned again
+ * before signing in. Overwriting would discard a scan they may have taken more
+ * carefully; the account's own scan wins, and the local copy is simply dropped.
+ */
+export type MigrationPlan =
+  | { action: 'insert' }
+  | { action: 'already_migrated'; existingId: string }
+  | { action: 'account_already_has_profile'; existingId: string };
+
+export function planMigration(
+  existing: Array<{ id: string; clientProfileId: string | null }>,
+  clientProfileId: string,
+): MigrationPlan {
+  const sameScan = existing.find((row) => row.clientProfileId === clientProfileId);
+  if (sameScan) return { action: 'already_migrated', existingId: sameScan.id };
+
+  const anyProfile = existing[0];
+  if (anyProfile) {
+    return { action: 'account_already_has_profile', existingId: anyProfile.id };
+  }
+
+  return { action: 'insert' };
+}
+
+/**
+ * Replay a signed-out profile into the account.
+ *
+ * @returns `created: false` when the scan was already there, so the caller can
+ *   answer 200 rather than 201 without having to re-query.
+ */
+export async function migrateLocalProfile(
+  input: MigrateInput,
+): Promise<{ profile: BodyProfile; created: boolean }> {
+  const existing = await listProfilesForUser(input.userId);
+  const plan = planMigration(existing, input.clientProfileId);
+
+  if (plan.action !== 'insert') {
+    const profile = await getBodyProfile(plan.existingId);
+    if (profile) {
+      // Carry the portrait bytes over even on a no-op: the stored row may
+      // predate having one, and without it the first try-on cannot upload.
+      if (input.tryOnPortraitBytes && !profile.tryOnPortraitBytes) {
+        profile.tryOnPortraitBytes = input.tryOnPortraitBytes;
+        profile.tryOnPortraitContentType = input.tryOnPortraitContentType;
+        memory.set(profile.id, profile);
+      }
+      return { profile, created: false };
+    }
+  }
+
+  const profile = await saveBodyProfile(
+    {
+      id: crypto.randomUUID(),
+      userId: input.userId,
+      heightCm: input.heightCm,
+      poseLandmarks: input.poseLandmarks,
+      poseWorldLandmarks: input.poseWorldLandmarks,
+      measurements: input.measurements,
+      youcamFileId: null,
+      youcamFileExpiresAt: null,
+      createdAt: new Date().toISOString(),
+      ...(input.tryOnPortraitBytes
+        ? {
+            tryOnPortraitBytes: input.tryOnPortraitBytes,
+            tryOnPortraitContentType: input.tryOnPortraitContentType,
+          }
+        : {}),
+    },
+    input.clientProfileId,
+  );
+
+  return { profile, created: true };
+}
+
+/** Every profile belonging to a user, newest first. */
+async function listProfilesForUser(
+  userId: string,
+): Promise<Array<{ id: string; clientProfileId: string | null }>> {
+  if (!hasSupabaseCredentials) {
+    return [...memory.values()]
+      .filter((profile) => profile.userId === userId)
+      .map((profile) => ({ id: profile.id, clientProfileId: profile.clientProfileId ?? null }));
+  }
+
+  const { data, error } = await getSupabase()
+    .from('body_profiles')
+    .select('id, client_profile_id')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(`Failed to list body profiles: ${error.message}`);
+
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    clientProfileId: (row.client_profile_id as string | null) ?? null,
+  }));
 }

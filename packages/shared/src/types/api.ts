@@ -2,6 +2,7 @@ import type { Product, SizeChart } from './product.js';
 import type { BodyMeasurements, BodyProfile, PoseLandmarks, PoseWorldLandmarks } from './body.js';
 import type { FitEstimate } from './fit.js';
 import type { CartItem } from './cart.js';
+import type { RetailerGroup } from '../cart/grouping.js';
 import type { GarmentCategory, TryOnError, TryOnResult } from './vto.js';
 
 /**
@@ -148,6 +149,46 @@ export interface ParseSizeChartResponse {
 
 export interface CartListResponse {
   items: CartItem[];
+  /**
+   * The same items grouped by retailer, largest group first.
+   *
+   * Served pre-grouped so every client renders the cross-retailer span the
+   * same way — it is the one idea in this product a viewer is most likely to
+   * miss from a flat list.
+   */
+  groups: RetailerGroup[];
+  /** Distinct retailers the cart spans. The headline number. */
+  retailerCount: number;
+}
+
+export interface UpdateCartItemRequest {
+  selectedSize: string;
+}
+
+export interface UpdateCartItemResponse {
+  item: CartItem;
+}
+
+/**
+ * Replay a signed-out body profile into the signed-in account.
+ *
+ * A signed-out scan lives only in `chrome.storage.local`. On first sign-in the
+ * extension posts it here. Idempotent on `(user_id, client_profile_id)`, so
+ * signing in twice — or on a second machine — cannot duplicate the scan.
+ */
+export interface MigrateBodyProfileRequest {
+  /** The local profile's id, used as the idempotency key. */
+  clientProfileId: string;
+  heightCm: number;
+  poseLandmarks: PoseLandmarks;
+  poseWorldLandmarks: PoseWorldLandmarks;
+  tryOnPortraitDataUrl?: string;
+}
+
+export interface MigrateBodyProfileResponse {
+  profile: BodyProfile;
+  /** False when this profile had already been migrated. */
+  created: boolean;
 }
 
 /**

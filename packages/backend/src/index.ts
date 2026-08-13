@@ -6,6 +6,7 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { assertConfiguration, corsOrigins, env, isProduction } from './env.js';
 import { errorResponse, notFound } from './lib/errors.js';
+import { optionalAuth } from './lib/auth.js';
 import {
   bodyProfileRoute,
   cartRoute,
@@ -56,6 +57,19 @@ const publicDir = relative(process.cwd(), resolve(import.meta.dirname, '../publi
 
 app.use('/scan/*', serveStatic({ root: publicDir }));
 app.use('/scan', serveStatic({ path: `${publicDir}/scan/index.html` }));
+
+/**
+ * Attach a user when one is present, but never require it here.
+ *
+ * The cart mounts `requireAuth` itself. Everything else — try-on, fit, body
+ * profile — must work signed out, because the whole core experience is
+ * reachable without an account by design.
+ */
+app.use('/body-profile/*', optionalAuth);
+app.use('/body-profile', optionalAuth);
+app.use('/vto/*', optionalAuth);
+app.use('/vto', optionalAuth);
+app.use('/fit', optionalAuth);
 
 app.route('/health', healthRoute);
 app.route('/body-profile', bodyProfileRoute);

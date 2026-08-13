@@ -88,13 +88,19 @@ describe('H&M size guide — captured payload', () => {
 
   it('joins the length rows on the inseam half of the size label', () => {
     // Same waist (32), different inseam — must pull from different length rows.
+    // The captured product stocks only 30 and 32 inseams; the guide's 34" row
+    // exists but no size uses it, which is fine and must not break the join.
     const l30 = chart.measurements['32/30']!.inseam!;
     const l32 = chart.measurements['32/32']!.inseam!;
-    const l34 = chart.measurements['32/34']!.inseam!;
 
     expect(l30).toEqual({ min: 79, max: 80 });
     expect(l32).toEqual({ min: 82, max: 84 });
-    expect(l34).toEqual({ min: 86, max: 88 });
+    expect(l30).not.toEqual(l32);
+  });
+
+  it('reads the 34-inseam row when a size actually asks for it', () => {
+    const withLong = chartFromSizeGuide(HM_SIZE_GUIDE, ['32/34'])!;
+    expect(withLong.measurements['32/34']!.inseam).toEqual({ min: 86, max: 88 });
   });
 
   it('increases waist monotonically across sizes', () => {

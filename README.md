@@ -4,7 +4,40 @@ Cross-site virtual try-on and fit estimation.
 
 A browser extension detects when you're on a clothing product page at a supported retailer, scrapes the garment and its size chart, and lets you try it on your own body via YouCam's Apparel VTO API. It also estimates whether a given size will actually fit, using a body profile built from a photo — MediaPipe Pose landmarks scaled by the one real measurement you type in, your height. Anything you like goes into a universal cart that spans retailers and syncs to the mobile app.
 
-> **Status.** The YouCam client, the fit engine, the scan flow, and product extraction are real and verified end-to-end against the live API. `/cart` is still mock-backed pending auth. Everything installs, typechecks, builds, and passes `pnpm smoke` (26) and `pnpm test` (57).
+> **Status.** Extension-only submission. Everything is real: auth, the
+> cross-retailer cart, the YouCam client, the fit engine, the scan flow, and
+> product extraction — verified end-to-end against the live API. Installs,
+> typechecks, builds, and passes `pnpm test` (114) and `pnpm smoke` (26).
+
+## Try it without an account
+
+**Auth gates saving, not trying on.** Detect a product, scan your body, run a
+full try-on — no signup. You are only asked to sign in when you try to _keep_
+something.
+
+That is a deliberate product decision and it falls out of the architecture:
+`TryOnResult` already distinguishes an `'ephemeral'` result (preview, expires in
+two hours) from a `'persisted'` one (re-hosted in our storage, durable). A
+persisted result needs somewhere to persist _to_, which means a user. **The auth
+boundary and the durability boundary are the same line**, so there is one rule
+to enforce rather than two that can drift apart.
+
+A signed-out body profile lives in `chrome.storage.local` only, and is migrated
+into the account on first sign-in — idempotently, so signing in twice cannot
+duplicate or lose the scan.
+
+### Demo account
+
+Google OAuth needs the extension's callback URL registered in Supabase, which a
+fresh clone will not have. So there is a password account that always works:
+
+|              |                   |
+| ------------ | ----------------- |
+| **Email**    | `judge@slip.demo` |
+| **Password** | `TryItOn2026!`    |
+
+Create it with `pnpm seed`. It arrives with three cart items from three
+different retailers, so the cross-retailer view is populated immediately.
 
 ## Architecture
 
@@ -14,14 +47,13 @@ Three rules the code is built around:
 
 **2. One brain, many clients.** Shared types, the fit engine, and the retailer adapters live in `@slip/shared`, consumed by all four other packages.
 
-**3. One pose implementation.** `@slip/scan` is a small web page the backend serves at `/scan`. The extension side panel embeds it in an iframe; the mobile app loads the same URL in a WebView. MediaPipe Pose runs there and nowhere else.
+**3. One pose implementation.** `@slip/scan` is a small web page the backend serves at `/scan`, embedded by the side panel in an iframe. MediaPipe Pose runs there and nowhere else.
 
 ```
-extension ──┐
-            ├──► backend ──► YouCam VTO      (secret)
-mobile ─────┤        │  ├──► LLM chart parse (secret)
-            │        │  └──► Supabase        (service-role, secret)
-  /scan ────┘        └────► Supabase Storage (re-hosted try-on results)
+extension ──┐                ┌──► YouCam VTO      (secret)
+            ├──► backend ────┼──► LLM chart parse (secret)
+  /scan ────┘        │       └──► Supabase        (service-role, secret)
+                     └──────────► Supabase Storage (re-hosted try-on results)
 
      all clients ──────► @slip/shared (types · fit engine · adapters)
 ```
@@ -304,13 +336,67 @@ Other limitations:
 - `garment_category` defaults to `auto` unless an adapter is confident — a wrong explicit category costs a credit before failing with `error_apply_region_mismatch`.
 - Auth is not wired. `userId` is a placeholder and the cart is mock-backed.
 
+## Sign-in setup
+
+Auth is **Google OAuth via `chrome.identity.launchWebAuthFlow`**, with
+email+password as a secondary path.
+
+Magic link is a poor fit for MV3 specifically: the email link opens a browser
+tab, and getting the resulting session back into a side panel needs a token
+hand-off page you host and secure. `launchWebAuthFlow` is purpose-built —
+Chrome opens the provider's flow in a managed window and hands the callback URL
+straight back. No page to host, nothing to secure.
+
+Two MV3 details that are easy to get wrong:
+
+- **No `localStorage`.** A service worker has none. The Supabase client uses a
+  `chrome.storage.local` adapter, and is constructed **in the service worker**,
+  not the side panel — panels are destroyed on close, so a session held there
+  would vanish every time the user looked away.
+- **`/scan` gets the token explicitly.** Cookies are not shared with the
+  extension's origin, so the side panel passes the access token to the iframe
+  rather than assuming a shared session.
+
+### The step that silently breaks a fresh clone
+
+Register the extension's redirect URL in **Supabase → Authentication → URL
+Configuration → Redirect URLs**:
+
+```
+https://<your-extension-id>.chromiumapp.org/
+```
+
+The extension id appears on the card in `chrome://extensions` after your first
+unpacked load. Without this, Google sign-in fails with a redirect mismatch and
+nothing in the extension explains why. Use the demo account until it is set.
+
 ## Database
 
 ```bash
 supabase db push        # or paste the migrations into the SQL editor
 ```
 
-`0001_init.sql` creates `profiles`, `body_profiles`, `cart_items` with RLS on all three, every policy scoped to `auth.uid()`. `0002_youcam_and_storage.sql` adds the YouCam file reference, world landmarks, the `try-on-results` storage bucket with per-user path policies, and the CHECK constraint above.
+`0001_init.sql` creates `profiles`, `body_profiles`, `cart_items` with RLS on all three, every policy scoped to `auth.uid()`. `0002_youcam_and_storage.sql` adds the YouCam file reference, world landmarks, the `try-on-results` storage bucket with per-user path policies, and the CHECK constraint above. `0003_cart_and_auth.sql` adds the cart's real columns, `FORCE ROW LEVEL SECURITY` on all three tables, and the idempotency key for anonymous-profile migration.
+
+### Verifying RLS actually holds
+
+A policy that is written but never applied looks completely correct everywhere
+you would normally look — the migration reads fine, and the dashboard shows the
+rows because the service role bypasses RLS. It only leaks in production, under
+a real user's anon-key session.
+
+So there are two checks, and **both need a live database**:
+
+```bash
+# SQL: assumes two identities in-process, asserts neither can see the other
+psql "$DATABASE_URL" -f supabase/verify_rls.sql
+
+# Node: signs in as two real users through the anon key
+SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… SUPABASE_ANON_KEY=… pnpm test
+```
+
+Without those variables the RLS suite **skips loudly** rather than passing
+vacuously — a green run with no database is not evidence of isolation.
 
 - `body_profiles` is **append-only** (no update policy). Keeping past scans means measurements can be re-derived when the fit math improves, without asking anyone to re-photograph themselves.
 - `pose_world_landmarks` is what measurements come from. The normalised `pose_landmarks` are kept for debugging but are **unsafe to measure from** — x and y are normalised against different denominators, so distances are skewed by aspect ratio.
@@ -355,3 +441,25 @@ Every stub carries a scoped `TODO(...)` tag.
 - **`.npmrc` sets `node-linker=hoisted`.** Expo's Metro doesn't reliably resolve pnpm's symlinked store. Don't remove without testing `pnpm dev:mobile`.
 - **`@slip/mobile`'s `build` is a no-op.** React Native ships via EAS Build or Expo Go. Its `typecheck` is real.
 - **`packages/backend/src/mocks.ts` still exists**, now only for `/cart` and the LLM fallback. If it has importers at demo time, those paths aren't wired up.
+
+## Roadmap
+
+**Mobile.** `@slip/mobile` is out of scope for this submission but is left in
+the repo building and typechecking, because it is the point of the
+architecture rather than an aspiration. Every type, the whole fit engine, and
+every retailer adapter live in `@slip/shared`; the phone is another client of
+the same brain, not a second implementation. Onboarding already runs through
+the shared `/scan` page, and after that the app only ever _reads_ a stored body
+profile — it never needs pose detection at all.
+
+**Next, in order:**
+
+1. Capture Shein markup by hand and add its `extractSizeChart` — it publishes an
+   unusually detailed per-item table, and its sizing is the most inconsistent of
+   the three, which makes it the highest-value adapter left.
+2. Resolve `zone-name-arm-width`'s basis against a real garment, then let sleeve
+   fit into verdicts.
+3. Switch the task resolver from polling to the webhook that is already built
+   and tested — it only needs a registered endpoint and a secret.
+4. Tune the ease constants against measured garments, and start populating
+   `EASE_OVERRIDES_BY_RETAILER` from evidence rather than reputation.

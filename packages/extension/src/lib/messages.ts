@@ -21,7 +21,40 @@ export type PanelMessage =
   | { type: 'REQUEST_SIZE_CHART' }
   | { type: 'HIGHLIGHT_SIZE'; size: string };
 
+/**
+ * Side panel → service worker.
+ *
+ * Auth lives in the worker, not the panel: the panel is destroyed on close and
+ * would lose the session. These are request/response, so they use
+ * `sendMessage`'s promise rather than the fire-and-forget helpers below.
+ */
+export type AuthRequest =
+  | { type: 'AUTH_SIGN_IN_GOOGLE' }
+  | { type: 'AUTH_SIGN_IN_PASSWORD'; email: string; password: string }
+  | { type: 'AUTH_SIGN_OUT' }
+  | { type: 'AUTH_GET_SESSION' };
+
+export interface AuthState {
+  signedIn: boolean;
+  userId: string | null;
+  email: string | null;
+  accessToken: string | null;
+  /** False when this build has no Supabase config; the UI hides sign-in. */
+  configured: boolean;
+}
+
+export type AuthResponse = { ok: true; state: AuthState } | { ok: false; error: string };
+
 export type SlipMessage = ContentMessage | PanelMessage;
+
+/** Ask the service worker to do something with the session. */
+export async function requestAuth(message: AuthRequest): Promise<AuthResponse> {
+  try {
+    return (await chrome.runtime.sendMessage(message)) as AuthResponse;
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
 
 /** Send to the background worker / side panel. Fire-and-forget. */
 export function sendToRuntime(message: SlipMessage): void {
