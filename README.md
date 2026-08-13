@@ -408,7 +408,19 @@ executed.
 
 `pnpm verify:live` runs them against a live database: the Supabase write and
 read-back mappings, both migration branches against the real unique index, and
-cart update/delete. It needs a running backend and a seeded demo account.
+cart update/delete.
+
+It needs a **running backend** and a **seeded demo account**:
+
+```bash
+pnpm build
+node --env-file=.env packages/backend/dist/index.js   # in another terminal
+pnpm seed                                             # once
+pnpm verify:live
+```
+
+`pnpm smoke` has the same two prerequisites. Both fail with an instruction
+rather than a stack trace when the backend is down.
 
 - `body_profiles` is **append-only** (no update policy). Keeping past scans means measurements can be re-derived when the fit math improves, without asking anyone to re-photograph themselves.
 - `pose_world_landmarks` is what measurements come from. The normalised `pose_landmarks` are kept for debugging but are **unsafe to measure from** — x and y are normalised against different denominators, so distances are skewed by aspect ratio.

@@ -11,6 +11,9 @@
  * This hits the branches those fallbacks were covering — the Supabase write and
  * read-back mappings, cart mutation, migration idempotency against a real
  * unique index, and YouCam file-id reuse. None of them had ever executed.
+ *
+ * Requires: a running backend, and `pnpm seed` to have created the demo
+ * account. Both are checked before anything else runs.
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -76,6 +79,29 @@ function landmarks() {
   p[32] = lm(-0.15, 0.93);
   return p;
 }
+
+/**
+ * Fail with an instruction rather than a stack trace when the backend is down.
+ *
+ * ECONNREFUSED from undici surfaces as forty lines of internal frames that say
+ * nothing about what to do. The precondition is knowable up front, so check it
+ * up front.
+ */
+async function requireBackend() {
+  try {
+    const res = await fetch(`${BASE}/health`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  } catch {
+    console.error(`\n\x1b[31mNo backend listening on ${BASE}.\x1b[0m\n`);
+    console.error('Start it in another terminal, then rerun:\n');
+    console.error('  pnpm build');
+    console.error('  node --env-file=.env packages/backend/dist/index.js\n');
+    console.error('Or run the whole dev stack with:  pnpm dev\n');
+    process.exit(1);
+  }
+}
+
+await requireBackend();
 
 const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {

@@ -110,6 +110,29 @@ const SIZE_CHART = {
   },
 };
 
+/**
+ * Fail with an instruction rather than a stack trace when the backend is down.
+ *
+ * ECONNREFUSED from undici surfaces as forty lines of internal frames that say
+ * nothing about what to do. The precondition is knowable up front, so check it
+ * up front.
+ */
+async function requireBackend() {
+  try {
+    const res = await fetch(`${BASE}/health`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  } catch {
+    console.error(`\n\x1b[31mNo backend listening on ${BASE}.\x1b[0m\n`);
+    console.error('Start it in another terminal, then rerun:\n');
+    console.error('  pnpm build');
+    console.error('  node --env-file=.env packages/backend/dist/index.js\n');
+    console.error('Or run the whole dev stack with:  pnpm dev\n');
+    process.exit(1);
+  }
+}
+
+await requireBackend();
+
 // ===========================================================================
 
 section('Health');
