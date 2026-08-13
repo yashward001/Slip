@@ -376,7 +376,7 @@ nothing in the extension explains why. Use the demo account until it is set.
 supabase db push        # or paste the migrations into the SQL editor
 ```
 
-`0001_init.sql` creates `profiles`, `body_profiles`, `cart_items` with RLS on all three, every policy scoped to `auth.uid()`. `0002_youcam_and_storage.sql` adds the YouCam file reference, world landmarks, the `try-on-results` storage bucket with per-user path policies, and the CHECK constraint above. `0003_cart_and_auth.sql` adds the cart's real columns, `FORCE ROW LEVEL SECURITY` on all three tables, and the idempotency key for anonymous-profile migration.
+`0001_init.sql` creates `profiles`, `body_profiles`, `cart_items` with RLS on all three, every policy scoped to `auth.uid()`. `0002_youcam_and_storage.sql` adds the YouCam file reference, world landmarks, the `try-on-results` storage bucket with per-user path policies, and the CHECK constraint above. `0003_cart_and_auth.sql` adds the cart's real columns, `FORCE ROW LEVEL SECURITY` on all three tables, and the idempotency key for anonymous-profile migration. `0004_fix_try_on_url_constraint.sql` corrects that CHECK constraint, which originally guarded `makeupar.com` — YouCam's _API_ host — while real results are served from presigned S3 URLs on `amazonaws.com`, so it never matched anything. It is now a whitelist requiring our own storage path.
 
 ### Verifying RLS actually holds
 
