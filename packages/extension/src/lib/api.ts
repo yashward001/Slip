@@ -3,6 +3,8 @@ import type {
   AddCartItemResponse,
   ApiError,
   CartListResponse,
+  CreateBodyProfileRequest,
+  CreateBodyProfileResponse,
   DeleteCartItemResponse,
   FitRequest,
   FitResponse,
@@ -60,8 +62,14 @@ function post<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 }
 
+/** URL of the shared scan page. Loaded in an iframe by the side panel. */
+export const SCAN_URL = `${BASE_URL}/scan`;
+
 export const api = {
   health: () => request<HealthResponse>('/health'),
+
+  createBodyProfile: (body: CreateBodyProfileRequest) =>
+    post<CreateBodyProfileResponse>('/body-profile', body),
 
   startTryOn: (body: VtoRequest) => post<VtoResponse>('/vto', body),
   getTryOn: (taskId: string) => request<VtoStatusResponse>(`/vto/${taskId}`),

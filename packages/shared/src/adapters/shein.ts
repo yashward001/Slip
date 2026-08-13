@@ -30,4 +30,9 @@ export const sheinAdapter: RetailerAdapter = {
     // Read the active unit off the toggle rather than assuming cm.
     return null;
   },
+  extractModelWornImage(_doc: Document): string | null {
+    // TODO: Shein reliably has on-model shots, which makes it the best of the
+    // three for lower-body try-on despite being the hardest to scrape.
+    return null;
+  },
 };

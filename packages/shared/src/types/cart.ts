@@ -17,7 +17,12 @@ export interface CartItem {
   selectedSize: string;
   /** Fit estimate for `selectedSize`. Null if the user had no body profile yet. */
   fitEstimate: FitEstimate | null;
-  /** Supabase Storage URL of the VTO result. Null until a try-on has been run. */
+  /**
+   * URL of the try-on image in **our** storage. Never a YouCam result URL —
+   * those expire two hours after the task completes, which would turn every
+   * saved item into a broken image. `AddCartItemRequest` enforces this at the
+   * type level by accepting only a persisted `TryOnResult`.
+   */
   tryOnImageUrl: string | null;
   /** ISO 8601 timestamp. */
   addedAt: string;

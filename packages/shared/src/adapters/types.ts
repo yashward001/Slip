@@ -38,4 +38,17 @@ export interface RetailerAdapter {
    * routes the page to the `/parse-size-chart` LLM fallback.
    */
   extractSizeChart(doc: Document): SizeChart | null;
+
+  /**
+   * Find a photo of the garment being worn by a model, if the page has one.
+   *
+   * Not cosmetic. The VTO spec accepts only worn outfits for `lower_body` and
+   * `full_body` — a flat product shot is rejected. Our target retailers mostly
+   * publish flat shots for bottoms, so whether this returns a URL decides
+   * whether lower-body try-on is possible on a given page at all.
+   *
+   * Return `null` when the page has only flat product photography; the caller
+   * degrades gracefully via `resolveGarmentReference`.
+   */
+  extractModelWornImage(doc: Document): string | null;
 }

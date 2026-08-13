@@ -9,25 +9,22 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.slip.app"
+      "bundleIdentifier": "com.slip.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Slip uses your camera to build a body profile for fit estimation. Your photo stays on your device — only anonymous body landmarks are sent.",
+        "NSPhotoLibraryUsageDescription": "Slip can use an existing full-body photo to build your body profile."
+      }
     },
     "android": {
       "package": "com.slip.app",
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": ["android.permission.CAMERA"]
     },
     "web": {
       "bundler": "metro",
       "output": "static"
     },
-    "plugins": [
-      "expo-router",
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Slip uses your camera to build a body profile for fit estimation. The photo stays on your device — only anonymous body landmarks are sent."
-        }
-      ]
-    ],
+    "plugins": ["expo-router"],
     "experiments": {
       "typedRoutes": true
     }

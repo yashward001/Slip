@@ -32,3 +32,9 @@ packages/extension/dist/
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Pose model binary — download per packages/scan/public/models/README.md
+packages/scan/public/models/*.task
+
+# Scan bundle published into the backend at build time
+packages/backend/public/

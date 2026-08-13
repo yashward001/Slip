@@ -25,6 +25,16 @@ export interface Product {
    * a flat-lay or straight-on model shot works far better than a detail crop.
    */
   imageUrls: string[];
+  /**
+   * A shot of the garment worn by a model, when the page has one.
+   *
+   * Load-bearing for lower-body try-on: the VTO reference spec accepts only
+   * actual worn outfits for `lower_body`, not flat product shots. Our target
+   * retailers mostly serve flat shots for bottoms, so an adapter finding a
+   * worn image here is what makes lower-body try-on possible at all.
+   * Null when the page offers none.
+   */
+  modelWornImageUrl: string | null;
   /** Size labels exactly as the retailer writes them — 'M', 'EU 38', '31x32'. */
   availableSizes: string[];
   /** Null when the page has no size chart, or we could not parse one. */

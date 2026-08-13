@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { FitEstimate, Product, SizeChart } from '@slip/shared';
+import type { FitEstimate, Product, SizeChart, TryOnError, TryOnResult } from '@slip/shared';
 
 /**
  * Side panel state.
@@ -19,25 +19,37 @@ interface SlipState {
   /** True while the LLM fallback is parsing a chart the adapter missed. */
   parsingSizeChart: boolean;
 
+  /** Set once onboarding completes. Null means the scan page must run first. */
+  bodyProfileId: string | null;
+  showScan: boolean;
+
   selectedSize: string | null;
   fitEstimates: FitEstimate[];
   recommendedSize: string | null;
 
   tryOnStatus: TryOnStatus;
-  tryOnImageUrl: string | null;
+  /**
+   * The try-on image, still tagged with whether it is safe to keep.
+   * `'ephemeral'` results can be shown but not saved — the cart rejects them.
+   */
+  tryOnResult: TryOnResult | null;
+  tryOnError: TryOnError | null;
   error: string | null;
 
   setProduct: (product: Product | null, adapterId?: string | null) => void;
   setSizeChart: (sizeChart: SizeChart | null) => void;
   setParsingSizeChart: (parsing: boolean) => void;
+  setBodyProfileId: (id: string | null) => void;
+  setShowScan: (show: boolean) => void;
   selectSize: (size: string) => void;
   setFitEstimates: (estimates: FitEstimate[], recommendedSize: string | null) => void;
-  setTryOn: (status: TryOnStatus, imageUrl?: string | null) => void;
+  setTryOn: (status: TryOnStatus, result?: TryOnResult | null) => void;
+  setTryOnError: (error: TryOnError | null) => void;
   setError: (error: string | null) => void;
   reset: () => void;
 }
 
-const initialState = {
+const initialProductState = {
   product: null,
   adapterId: null,
   sizeChart: null,
@@ -46,23 +58,30 @@ const initialState = {
   fitEstimates: [],
   recommendedSize: null,
   tryOnStatus: 'idle' as TryOnStatus,
-  tryOnImageUrl: null,
+  tryOnResult: null,
+  tryOnError: null,
   error: null,
 };
 
 export const useSlipStore = create<SlipState>((set) => ({
-  ...initialState,
+  ...initialProductState,
+  bodyProfileId: null,
+  showScan: false,
 
   setProduct: (product, adapterId = null) =>
     // A new product invalidates every downstream result, so this resets rather
     // than merges — a stale fit verdict on a new garment is worse than none.
-    set({ ...initialState, product, adapterId }),
+    // The body profile survives: it is a property of the user, not the page.
+    set({ ...initialProductState, product, adapterId }),
 
   setSizeChart: (sizeChart) => set({ sizeChart, parsingSizeChart: false }),
   setParsingSizeChart: (parsingSizeChart) => set({ parsingSizeChart }),
+  setBodyProfileId: (bodyProfileId) => set({ bodyProfileId, showScan: false }),
+  setShowScan: (showScan) => set({ showScan }),
   selectSize: (selectedSize) => set({ selectedSize }),
   setFitEstimates: (fitEstimates, recommendedSize) => set({ fitEstimates, recommendedSize }),
-  setTryOn: (tryOnStatus, tryOnImageUrl = null) => set({ tryOnStatus, tryOnImageUrl }),
+  setTryOn: (tryOnStatus, tryOnResult = null) => set({ tryOnStatus, tryOnResult }),
+  setTryOnError: (tryOnError) => set({ tryOnError }),
   setError: (error) => set({ error }),
-  reset: () => set(initialState),
+  reset: () => set({ ...initialProductState, bodyProfileId: null, showScan: false }),
 }));

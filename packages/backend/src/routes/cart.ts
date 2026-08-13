@@ -1,16 +1,29 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AddCartItemResponse, CartListResponse, DeleteCartItemResponse } from '@slip/shared';
-import { badRequest } from '../lib/errors.js';
+import { badRequest, errorResponse } from '../lib/errors.js';
+import { toTryOnError } from '../services/youcam-errors.js';
+import { isConfigured as storageConfigured } from '../services/storage.js';
 import { MOCK_CART_ITEMS, MOCK_PRODUCT } from '../mocks.js';
 
 /**
  * Universal cart.
  *
- * MOCKED. Backed by `cart_items` in Supabase once auth middleware lands — see
- * `db/supabase.ts`. Note that these handlers currently ignore identity
- * entirely; the real ones must scope every query to the authenticated user id
- * from the JWT, never a user id supplied in the request.
+ * ## The persisted-only rule
+ *
+ * A cart item may only ever hold a try-on image we host ourselves. YouCam's
+ * result URLs expire two hours after completion, so saving one would write
+ * successfully, look right during a demo, and silently rot into a broken
+ * image — the failure surfaces long after the code that caused it.
+ *
+ * `AddCartItemRequest.tryOnResult` is typed as `Extract<TryOnResult,
+ * { kind: 'persisted' }>`, so a TypeScript caller cannot pass an ephemeral
+ * result at all. The runtime check below covers the untyped callers the
+ * compiler cannot reach — a curl, a stale extension build, another service.
+ *
+ * When storage is unconfigured this endpoint fails loudly rather than saving
+ * something that will break. That is the deliberate asymmetry with the preview
+ * path, which degrades to an ephemeral URL and keeps working.
  */
 export const cartRoute = new Hono();
 
@@ -23,15 +36,25 @@ const productSchema = z.object({
   price: z.number().nullable(),
   currency: z.string().nullable(),
   imageUrls: z.array(z.string()),
+  modelWornImageUrl: z.string().nullable(),
   availableSizes: z.array(z.string()),
   sizeChart: z.unknown().nullable(),
+});
+
+/**
+ * Only the persisted variant is accepted. An `'ephemeral'` result fails the
+ * literal check and is rejected with an explanation, not coerced.
+ */
+const persistedTryOnSchema = z.object({
+  kind: z.literal('persisted'),
+  url: z.string().url(),
 });
 
 const addItemSchema = z.object({
   product: productSchema,
   selectedSize: z.string().min(1),
   fitEstimate: z.unknown().nullable().optional(),
-  tryOnImageUrl: z.string().nullable().optional(),
+  tryOnResult: persistedTryOnSchema.nullable().optional(),
 });
 
 /** GET /cart */
@@ -43,21 +66,40 @@ cartRoute.get('/', (c) => {
 
 /** POST /cart */
 cartRoute.post('/', async (c) => {
-  const parsed = addItemSchema.safeParse(await c.req.json().catch(() => null));
+  const raw = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+
+  // Distinguish "you sent an expiring URL" from generic schema noise — the
+  // caller needs to know this is a durability rule, not a typo.
+  const attempted = raw?.['tryOnResult'] as { kind?: string } | null | undefined;
+  if (attempted && attempted.kind === 'ephemeral') {
+    const error = toTryOnError(
+      'storage_required_for_cart',
+      'Refusing to persist an ephemeral YouCam URL: it expires 2 hours after the task completed.',
+    );
+    return c.json({ error: { code: error.code, message: error.userMessage } }, 422);
+  }
+
+  const parsed = addItemSchema.safeParse(raw);
   if (!parsed.success) {
     return badRequest(c, 'invalid_cart_item', parsed.error.issues[0]?.message ?? 'Invalid body');
+  }
+
+  // Saving an image we cannot host is exactly the corruption this guards.
+  if (parsed.data.tryOnResult && !storageConfigured()) {
+    const error = toTryOnError('storage_required_for_cart');
+    return errorResponse(c, 503, error.code, error.userMessage);
   }
 
   // TODO(cart): insert into Supabase and return the persisted row.
   const body: AddCartItemResponse = {
     item: {
       id: 'mock-cart-item-new',
-      userId: 'mock-user',
+      userId: 'local-user',
       product: MOCK_PRODUCT,
       selectedSize: parsed.data.selectedSize,
       fitEstimate: null,
-      tryOnImageUrl: null,
-      addedAt: '2026-01-01T00:00:00.000Z',
+      tryOnImageUrl: parsed.data.tryOnResult?.url ?? null,
+      addedAt: new Date().toISOString(),
     },
   };
 

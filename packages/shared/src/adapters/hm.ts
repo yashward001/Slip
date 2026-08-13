@@ -29,4 +29,9 @@ export const hmAdapter: RetailerAdapter = {
     // Set `basis` correctly — guessing here silently inverts every fit verdict.
     return null;
   },
+  extractModelWornImage(_doc: Document): string | null {
+    // TODO: H&M's JSON-LD image array is usually [on-model, ...detail shots],
+    // and `productArticleDetails` marks image types explicitly on some locales.
+    return null;
+  },
 };

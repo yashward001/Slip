@@ -4,3 +4,6 @@ build
 .expo
 pnpm-lock.yaml
 *.tsbuildinfo
+
+packages/backend/public
+packages/scan/public/models

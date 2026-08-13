@@ -1,22 +1,29 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { VtoResponse, VtoStatusResponse } from '@slip/shared';
-import { badRequest } from '../lib/errors.js';
+import { GARMENT_CATEGORIES, resolveGarmentReference, type VtoResponse } from '@slip/shared';
+import { badRequest, errorResponse, notFound } from '../lib/errors.js';
+import { getBodyProfile, saveYouCamFileRef } from '../db/body-profiles.js';
+import { isFileRefValid, createTryOnTask, uploadPersonImage } from '../services/youcam.js';
+import { YouCamError, toTryOnError } from '../services/youcam-errors.js';
+import { persistTryOnResult } from '../services/storage.js';
+import { getTask, putTask, resolver, updateTask } from '../services/tasks.js';
 
 /**
  * Virtual try-on.
  *
- * MOCKED. Every YouCam call lives behind `services/youcam.ts`, which is
- * deliberately unimplemented — see the TODO block there. These handlers return
- * correctly-typed placeholders so the side panel's try-on flow (submit → poll →
- * render) can be built and demoed end-to-end today.
+ * The request carries no person image. The backend resolves it from the stored
+ * body profile — uploading once, then reusing the `file_id` for 30 days — and
+ * passes the garment through as a plain URL that is never uploaded at all.
+ * See `services/youcam.ts` for why the two images are handled so differently.
  */
 export const vtoRoute = new Hono();
 
 const vtoRequestSchema = z.object({
-  personImageUrl: z.string().min(1),
-  garmentImageUrl: z.string().min(1),
-  garmentCategory: z.enum(['upper_body', 'lower_body', 'full_body']),
+  bodyProfileId: z.string().min(1),
+  garmentImageUrl: z.string().url(),
+  modelWornImageUrl: z.string().url().nullable().optional(),
+  garmentCategory: z.enum(GARMENT_CATEGORIES),
+  retailerId: z.string().optional(),
 });
 
 /** POST /vto — start a try-on. */
@@ -26,30 +33,152 @@ vtoRoute.post('/', async (c) => {
     return badRequest(c, 'invalid_vto_request', parsed.error.issues[0]?.message ?? 'Invalid body');
   }
 
-  // TODO(vto): const task = await youcam.createTryOnTask(parsed.data);
-  const body: VtoResponse = {
-    taskId: 'mock-task-1',
-    status: 'processing',
-    resultImageUrl: null,
-    error: null,
-  };
+  const { bodyProfileId, garmentImageUrl, modelWornImageUrl, garmentCategory } = parsed.data;
 
-  return c.json(body, 202);
+  // --- Pick the reference image BEFORE spending anything -----------------
+  // Lower-body try-on needs a worn outfit, not a flat product shot. Catching
+  // that here costs nothing; catching it at the vendor costs a credit and
+  // surfaces as an opaque error_apply_region_mismatch several seconds later.
+  const reference = resolveGarmentReference(
+    { imageUrls: [garmentImageUrl], modelWornImageUrl: modelWornImageUrl ?? null },
+    garmentCategory,
+  );
+
+  if (!reference.ok) {
+    const body: VtoResponse = {
+      taskId: '',
+      status: 'failed',
+      result: null,
+      error: reference.error,
+    };
+    return c.json(body, 422);
+  }
+
+  // --- Resolve the person, uploading only if we must ---------------------
+  const profile = await getBodyProfile(bodyProfileId);
+  if (!profile) {
+    const body: VtoResponse = {
+      taskId: '',
+      status: 'failed',
+      result: null,
+      error: toTryOnError('no_body_profile', `No body profile ${bodyProfileId}`),
+    };
+    return c.json(body, 404);
+  }
+
+  try {
+    let fileId = profile.youcamFileId;
+
+    if (!isFileRefValid(profile.youcamFileId, profile.youcamFileExpiresAt)) {
+      // Either the first try-on for this user, or the 30-day file has lapsed.
+      if (!profile.tryOnPortraitBytes) {
+        return c.json(
+          {
+            taskId: '',
+            status: 'failed',
+            result: null,
+            error: toTryOnError(
+              'no_body_profile',
+              'Body profile has no stored try-on portrait to upload',
+            ),
+          } satisfies VtoResponse,
+          409,
+        );
+      }
+
+      const ref = await uploadPersonImage(
+        profile.tryOnPortraitBytes,
+        profile.tryOnPortraitContentType ?? 'image/jpg',
+      );
+      await saveYouCamFileRef(profile.id, ref);
+      fileId = ref.fileId;
+    }
+
+    const taskId = await createTryOnTask({
+      personFileId: fileId!,
+      garmentImageUrl: reference.url,
+      garmentCategory,
+    });
+
+    putTask({
+      taskId,
+      userId: profile.userId,
+      status: 'processing',
+      result: null,
+      error: null,
+      createdAt: Date.now(),
+    });
+
+    const body: VtoResponse = {
+      taskId,
+      status: 'processing',
+      result: null,
+      error: null,
+    };
+    return c.json(body, 202);
+  } catch (e) {
+    if (e instanceof YouCamError) {
+      const body: VtoResponse = { taskId: '', status: 'failed', result: null, error: e.toJSON() };
+      return c.json(body, e.httpStatus === 401 ? 502 : 422);
+    }
+    throw e;
+  }
 });
 
-/** GET /vto/:taskId — poll a try-on. */
-vtoRoute.get('/:taskId', (c) => {
+/**
+ * GET /vto/:taskId — poll a try-on.
+ *
+ * On first observing success this downloads the result and re-hosts it, because
+ * the vendor's URL expires two hours later. The returned `TryOnResult` says
+ * whether that succeeded: `'persisted'` is safe to save, `'ephemeral'` is
+ * preview-only and the cart will refuse it.
+ */
+vtoRoute.get('/:taskId', async (c) => {
   const taskId = c.req.param('taskId');
+  const record = getTask(taskId);
 
-  // TODO(vto): const task = await youcam.getTryOnTask(taskId);
-  const body: VtoStatusResponse = {
-    taskId,
-    status: 'succeeded',
-    // Placeholder image so the side panel has something to render. Swap for the
-    // vendor's result URL (or our Supabase Storage copy of it).
-    resultImageUrl: 'https://static.example.com/mock/try-on-result.jpg',
-    error: null,
-  };
+  if (!record) {
+    return notFound(c, 'unknown_task', `No task ${taskId} in flight on this instance`);
+  }
 
-  return c.json(body);
+  // Already terminal — do not re-download or re-upload.
+  if (record.status === 'succeeded' || record.status === 'failed') {
+    const body: VtoResponse = {
+      taskId,
+      status: record.status,
+      result: record.result,
+      error: record.error as VtoResponse['error'],
+    };
+    return c.json(body);
+  }
+
+  try {
+    const state = await resolver().await(taskId);
+
+    if (state.status === 'succeeded' && state.resultUrl) {
+      // Immediately — every second counts against the 2h expiry.
+      const result = await persistTryOnResult(state.resultUrl, record.userId);
+      updateTask(taskId, { status: 'succeeded', result });
+
+      const body: VtoResponse = { taskId, status: 'succeeded', result, error: null };
+      return c.json(body);
+    }
+
+    if (state.status === 'failed') {
+      const error = state.error?.toJSON() ?? toTryOnError('unknown', 'Task failed');
+      updateTask(taskId, { status: 'failed', error });
+
+      const body: VtoResponse = { taskId, status: 'failed', result: null, error };
+      return c.json(body, 422);
+    }
+
+    const body: VtoResponse = { taskId, status: state.status, result: null, error: null };
+    return c.json(body, 202);
+  } catch (e) {
+    if (e instanceof YouCamError) {
+      const body: VtoResponse = { taskId, status: 'failed', result: null, error: e.toJSON() };
+      return c.json(body, 422);
+    }
+    return errorResponse(c, 500, 'vto_failed', (e as Error).message);
+  }
 });

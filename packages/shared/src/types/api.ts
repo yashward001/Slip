@@ -1,14 +1,14 @@
 import type { Product, SizeChart } from './product.js';
-import type { BodyMeasurements, PoseLandmarks } from './body.js';
+import type { BodyMeasurements, BodyProfile, PoseLandmarks, PoseWorldLandmarks } from './body.js';
 import type { FitEstimate } from './fit.js';
 import type { CartItem } from './cart.js';
+import type { GarmentCategory, TryOnError, TryOnResult } from './vto.js';
 
 /**
  * Request/response contracts for *our own* backend.
  *
- * These are ours to define, so they are concrete. Contrast with
- * `services/youcam.ts` on the backend, which stays stubbed because we do not
- * have the vendor's docs yet.
+ * These are ours to define, so they are concrete. The vendor's shapes stay
+ * inside `services/youcam.ts` and never leak out here.
  */
 
 /** Uniform error body for every non-2xx response. */
@@ -29,32 +29,68 @@ export interface HealthResponse {
   dependencies: {
     youcam: 'configured' | 'missing_key';
     supabase: 'configured' | 'missing_key';
+    storage: 'configured' | 'missing_key';
     llm: 'configured' | 'missing_key';
+    webhook: 'configured' | 'missing_secret';
   };
+}
+
+// --- POST /body-profile ----------------------------------------------------
+
+/**
+ * Submitted by the `/scan` page once, at onboarding.
+ *
+ * Carries two images' worth of work for two incompatible purposes: landmarks
+ * from a full-body photo (which is never uploaded anywhere), and an upper-body
+ * portrait for VTO (which is). See the README on why one photo cannot serve both.
+ */
+export interface CreateBodyProfileRequest {
+  heightCm: number;
+  poseLandmarks: PoseLandmarks;
+  poseWorldLandmarks: PoseWorldLandmarks;
+  /**
+   * Base64 data URL of the upper-body portrait, for upload to YouCam.
+   * Optional — a profile is useful for fit estimation without try-on.
+   */
+  tryOnPortraitDataUrl?: string;
+}
+
+export interface CreateBodyProfileResponse {
+  profile: BodyProfile;
+  measurements: BodyMeasurements;
 }
 
 // --- POST /vto -------------------------------------------------------------
 
+/**
+ * Start a try-on.
+ *
+ * The person image is not sent: the backend resolves it from the stored body
+ * profile's `youcamFileId`, uploading once and reusing it for 30 days. The
+ * garment is passed through as a URL and never uploaded at all.
+ */
 export interface VtoRequest {
-  /** Data URL or Storage URL of the user's full-body photo. */
-  personImageUrl: string;
-  /** Garment image, normally `product.imageUrls[0]`. */
+  bodyProfileId: string;
+  /** Flat product shot. Always required as the fallback reference. */
   garmentImageUrl: string;
-  /** Hint for the VTO model about what kind of garment this is. */
-  garmentCategory: 'upper_body' | 'lower_body' | 'full_body';
+  /** Model-worn shot when the adapter found one. Preferred over the flat shot. */
+  modelWornImageUrl?: string | null;
+  garmentCategory: GarmentCategory;
+  /** `RetailerAdapter.id`, for diagnostics and per-brand tuning. */
+  retailerId?: string;
 }
 
 /**
- * VTO is asynchronous — the vendor returns a task handle, and the client polls.
- * Clients should treat `status` as the only source of truth and never assume
- * `resultImageUrl` is present unless status is 'succeeded'.
+ * A try-on task's state.
+ *
+ * `result` is only ever populated when `status` is 'succeeded', and its `kind`
+ * tells you whether it is safe to persist. See `TryOnResult`.
  */
 export interface VtoResponse {
   taskId: string;
   status: 'pending' | 'processing' | 'succeeded' | 'failed';
-  resultImageUrl: string | null;
-  /** Present only when status is 'failed'. */
-  error: string | null;
+  result: TryOnResult | null;
+  error: TryOnError | null;
 }
 
 // --- GET /vto/:taskId ------------------------------------------------------
@@ -69,15 +105,17 @@ export interface FitRequest {
    * estimate before the user has saved a profile.
    */
   bodyProfileId?: string;
-  poseLandmarks?: PoseLandmarks;
+  poseWorldLandmarks?: PoseWorldLandmarks;
   heightCm?: number;
   sizeChart: SizeChart;
   /** Omit to score every size in the chart. */
   sizes?: string[];
+  /** `RetailerAdapter.id`, enabling per-brand ease overrides. */
+  retailerId?: string;
 }
 
 export interface FitResponse {
-  /** One estimate per requested size, best fit first. */
+  /** One estimate per requested size, in chart order. */
   estimates: FitEstimate[];
   /** The measurements the estimates were computed against. */
   measurements: BodyMeasurements;
@@ -112,11 +150,19 @@ export interface CartListResponse {
   items: CartItem[];
 }
 
+/**
+ * Add to the universal cart.
+ *
+ * `tryOnResult` accepts **only** a persisted result. An ephemeral YouCam URL
+ * expires in two hours, so writing one here would look like success and read
+ * as a broken image later. The type makes that unrepresentable rather than
+ * relying on the caller to remember.
+ */
 export interface AddCartItemRequest {
   product: Product;
   selectedSize: string;
   fitEstimate?: FitEstimate | null;
-  tryOnImageUrl?: string | null;
+  tryOnResult?: Extract<TryOnResult, { kind: 'persisted' }> | null;
 }
 
 export interface AddCartItemResponse {

@@ -1,10 +1,23 @@
+import { relative, resolve } from 'node:path';
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
-import { corsOrigins, env, isProduction } from './env.js';
+import { assertConfiguration, corsOrigins, env, isProduction } from './env.js';
 import { errorResponse, notFound } from './lib/errors.js';
-import { cartRoute, fitRoute, healthRoute, parseSizeChartRoute, vtoRoute } from './routes/index.js';
+import {
+  bodyProfileRoute,
+  cartRoute,
+  fitRoute,
+  healthRoute,
+  parseSizeChartRoute,
+  vtoRoute,
+  webhooksRoute,
+} from './routes/index.js';
+
+// Fails fast in production if storage is missing; warns loudly in development.
+assertConfiguration();
 
 const app = new Hono();
 
@@ -25,11 +38,32 @@ app.use(
   }),
 );
 
+/**
+ * The scan page — one pose implementation, served to both clients.
+ *
+ * The extension side panel loads this in an iframe and the mobile app loads
+ * the identical URL in a WebView, which is what lets MediaPipe run client-side
+ * on both without a native module or a second implementation.
+ *
+ * Served from @slip/scan's build output. Run `pnpm --filter @slip/scan build`
+ * (or the root `pnpm build`) before starting the server.
+ */
+// serveStatic resolves `root` against process.cwd(), which differs depending on
+// whether the server was started from the package directory (`pnpm dev`) or the
+// repo root (`node packages/backend/dist/index.js`). Anchor it to this module
+// instead, so both work.
+const publicDir = relative(process.cwd(), resolve(import.meta.dirname, '../public')) || '.';
+
+app.use('/scan/*', serveStatic({ root: publicDir }));
+app.use('/scan', serveStatic({ path: `${publicDir}/scan/index.html` }));
+
 app.route('/health', healthRoute);
+app.route('/body-profile', bodyProfileRoute);
 app.route('/vto', vtoRoute);
 app.route('/fit', fitRoute);
 app.route('/cart', cartRoute);
 app.route('/parse-size-chart', parseSizeChartRoute);
+app.route('/webhooks', webhooksRoute);
 
 app.notFound((c) => notFound(c, 'not_found', `No route for ${c.req.method} ${c.req.path}`));
 
@@ -45,6 +79,7 @@ app.onError((err, c) => {
 
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`[slip] backend listening on http://localhost:${info.port} (${env.NODE_ENV})`);
+  console.log(`[slip] scan page at ${env.PUBLIC_BASE_URL}/scan`);
 });
 
 export { app };

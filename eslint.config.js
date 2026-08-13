@@ -14,6 +14,10 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/*.tsbuildinfo',
       'packages/extension/dist/**',
+      // Vendored MediaPipe WASM glue, published here by @slip/scan's build.
+      // Third-party generated code — not ours to lint.
+      'packages/backend/public/**',
+      'packages/scan/public/**',
     ],
   },
 
@@ -67,9 +71,22 @@ export default tseslint.config(
     },
   },
 
-  // Config files run in Node.
+  // Scan page: browser, plain TS (no React).
   {
-    files: ['*.js', '*.ts', 'packages/*/*.config.ts', 'packages/*/*.config.js'],
+    files: ['packages/scan/src/**/*.ts'],
+    languageOptions: { globals: { ...globals.browser } },
+  },
+
+  // Config files and build scripts run in Node.
+  {
+    files: [
+      '*.js',
+      '*.ts',
+      'packages/*/*.config.ts',
+      'packages/*/*.config.js',
+      'packages/*/scripts/**/*.js',
+      'scripts/**/*.{js,mjs}',
+    ],
     languageOptions: { globals: { ...globals.node } },
   },
 

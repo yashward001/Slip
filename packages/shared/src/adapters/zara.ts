@@ -29,4 +29,10 @@ export const zaraAdapter: RetailerAdapter = {
     // endpoint the modal itself calls.
     return null;
   },
+  extractModelWornImage(_doc: Document): string | null {
+    // TODO: Zara's gallery mixes flat-lay and on-model shots with no reliable
+    // marker distinguishing them. The product JSON block tags some images with
+    // a 'model' kind — prefer that over guessing from the DOM order.
+    return null;
+  },
 };

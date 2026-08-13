@@ -6,16 +6,33 @@ export type {
   MeasurementUnit,
 } from './product.js';
 
-export type { BodyProfile, BodyMeasurements, PoseLandmark, PoseLandmarks } from './body.js';
+export type {
+  BodyProfile,
+  BodyMeasurements,
+  PoseLandmark,
+  PoseLandmarks,
+  PoseWorldLandmarks,
+} from './body.js';
 
-export type { FitEstimate, FitVerdict, MeasurementDelta, MeasurementKey } from './fit.js';
+export type {
+  FitEstimate,
+  FitVerdict,
+  FitCaveat,
+  MeasurementDelta,
+  MeasurementKey,
+} from './fit.js';
 export { FIT_VERDICTS } from './fit.js';
+
+export type { GarmentCategory, TryOnResult, TryOnError, TryOnErrorCode } from './vto.js';
+export { GARMENT_CATEGORIES, isPersisted } from './vto.js';
 
 export type { CartItem } from './cart.js';
 
 export type {
   ApiError,
   HealthResponse,
+  CreateBodyProfileRequest,
+  CreateBodyProfileResponse,
   VtoRequest,
   VtoResponse,
   VtoStatusResponse,

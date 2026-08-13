@@ -14,7 +14,6 @@
   "dependencies": {
     "@slip/shared": "workspace:*",
     "expo": "~57.0.12",
-    "expo-camera": "~57.0.3",
     "expo-constants": "~57.0.10",
     "expo-linking": "~57.0.5",
     "expo-router": "~57.0.12",
@@ -24,7 +23,8 @@
     "react-native": "0.86.2",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.2",
-    "react-native-web": "~0.21.2"
+    "react-native-web": "~0.21.2",
+    "react-native-webview": "13.16.1"
   },
   "devDependencies": {
     "@types/react": "^19.2.18",

@@ -9,7 +9,7 @@
   },
   "packageManager": "pnpm@10.13.1",
   "scripts": {
-    "dev": "concurrently -n backend,extension -c blue,magenta \"pnpm --filter @slip/backend dev\" \"pnpm --filter @slip/extension dev\"",
+    "dev": "concurrently -n backend,extension,scan -c blue,magenta,cyan \"pnpm --filter @slip/backend dev\" \"pnpm --filter @slip/extension dev\" \"pnpm --filter @slip/scan dev\"",
     "dev:mobile": "pnpm --filter @slip/mobile start",
     "build:shared": "pnpm --filter @slip/shared build",
     "build": "pnpm -r --workspace-concurrency=1 run build",
@@ -18,7 +18,8 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "clean": "rm -rf packages/*/dist packages/*/.tsbuildinfo packages/extension/dist"
+    "clean": "rm -rf packages/*/dist packages/*/.tsbuildinfo packages/extension/dist",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

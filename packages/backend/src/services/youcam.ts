@@ -1,59 +1,135 @@
+import type { GarmentCategory } from '@slip/shared';
 import { env, hasYouCamCredentials } from '../env.js';
+import { RateLimiter, YOUCAM_RATE_LIMIT, sleep } from './rate-limit.js';
+import { YouCamError, codeForHttpStatus, toTryOnError, youCamError } from './youcam-errors.js';
 
 /**
- * YouCam (Perfect Corp) Apparel VTO client — STUBBED.
+ * YouCam (Perfect Corp) Apparel VTO client.
  *
- * ┌───────────────────────────────────────────────────────────────────────┐
- * │ NOTHING IN THIS FILE IS BASED ON YOUCAM'S ACTUAL API.                 │
- * │                                                                       │
- * │ No endpoint paths, request shapes, response shapes, auth scheme, or   │
- * │ polling semantics have been guessed. The types below describe what    │
- * │ *Slip* needs from a VTO provider, not what YouCam returns. When the   │
- * │ real docs arrive, the vendor's shapes go in this file and everything  │
- * │ outside it keeps using `@slip/shared`'s `VtoResponse`.                │
- * └───────────────────────────────────────────────────────────────────────┘
+ * ## The asymmetry this module is built around
  *
- * TODO(youcam): from the official docs, fill in —
- *   [ ] Base URL and API version segment
- *   [ ] Auth: header name, key vs. key+secret HMAC, token exchange & TTL
- *   [ ] Image input: URL reference, multipart upload, or base64 — and whether
- *       an upload/pre-signing step is required before a task can be created
- *   [ ] Task creation endpoint + request body
- *   [ ] Garment category vocabulary (our 'upper_body' etc. is a placeholder)
- *   [ ] Polling endpoint, status vocabulary, recommended poll interval
- *   [ ] Result URL lifetime — do we need to copy into Supabase Storage?
- *   [ ] Rate limits and error codes worth retrying
+ * The two images in a try-on are not alike, and treating them alike would cost
+ * an upload on every single request:
  *
- * This is the ONLY module permitted to read YOUCAM_API_KEY. It runs
- * server-side exclusively; nothing here may be imported by the extension or
- * the mobile app.
+ *   - The **garment** is already a public URL — we scraped it off a retailer's
+ *     product page. `ref_file_url` accepts any publicly reachable URL, so the
+ *     garment is never uploaded. Not once.
+ *   - The **person** is a private photo that must be registered and PUT to a
+ *     presigned URL. But the resulting `file_id` is good for 30 days, so this
+ *     happens once per user and is reused across every retailer thereafter.
+ *
+ * So the steady state is: one POST with two references, no upload, no bytes.
+ * `ensurePersonFileId` is the only function here that ever uploads anything.
+ *
+ * ## Polling is temporary
+ *
+ * The docs prefer webhooks and warn that a task left unpolled can expire,
+ * return `InvalidTaskId`, and still consume credits. `waitForTask` implements
+ * capped exponential backoff with a hard timeout today, but everything is
+ * routed through the `TaskResolver` interface in `tasks.ts` so a webhook
+ * handler can displace it without any caller changing.
+ *
+ * This is the only module permitted to read `YOUCAM_API_KEY`. It is server-side
+ * exclusively and must never be imported by the extension, mobile, or scan app.
  */
 
-/** What Slip hands the provider to start a try-on. Provider-agnostic on purpose. */
-export interface YouCamTryOnInput {
-  personImageUrl: string;
-  garmentImageUrl: string;
-  garmentCategory: 'upper_body' | 'lower_body' | 'full_body';
+// ---------------------------------------------------------------------------
+// Documented vendor constraints
+// ---------------------------------------------------------------------------
+
+export const YOUCAM_LIMITS = {
+  /** Result download URLs die 2 hours after completion. Never persist one. */
+  RESULT_URL_TTL_MS: 2 * 60 * 60 * 1000,
+  /** Tasks are queryable for 24h. (A retention page says 30d; the task doc wins.) */
+  TASK_TTL_MS: 24 * 60 * 60 * 1000,
+  /** Uploaded files, and therefore `file_id`s, live 30 days. */
+  FILE_TTL_MS: 30 * 24 * 60 * 60 * 1000,
+  MAX_FILE_BYTES: 10 * 1024 * 1024,
+  MAX_LONG_EDGE_PX: 4096,
+  MIN_LONG_EDGE_PX: 512,
+  ACCEPTED_CONTENT_TYPES: ['image/jpg', 'image/jpeg', 'image/png'] as const,
+} as const;
+
+const API_PATHS = {
+  file: '/s2s/v2.0/file',
+  task: '/s2s/v2.0/task/cloth-v4',
+} as const;
+
+const limiter = new RateLimiter(YOUCAM_RATE_LIMIT);
+
+// ---------------------------------------------------------------------------
+// Vendor wire shapes
+// ---------------------------------------------------------------------------
+
+interface FileRegistrationRequest {
+  files: Array<{
+    content_type: string;
+    file_name: string;
+    file_size: number;
+  }>;
 }
 
-/** Vendor task handle. Shape TBD — treat `taskId` as an opaque string. */
-export interface YouCamTask {
+interface FileRegistrationResponse {
+  status?: number;
+  data?: {
+    files?: Array<{
+      file_id: string;
+      requests?: Array<{
+        method: string;
+        url: string;
+        headers: Record<string, string | number>;
+      }>;
+    }>;
+  };
+  error_code?: string;
+  error?: string;
+}
+
+interface TaskCreateResponse {
+  status?: number;
+  data?: { task_id?: string };
+  error_code?: string;
+  error?: string;
+}
+
+interface TaskStatusResponse {
+  status?: number;
+  data?: {
+    task_status?: 'success' | 'error' | 'running' | 'queued';
+    error?: string | null;
+    results?: { url?: string } | null;
+  };
+  error_code?: string;
+  error?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+/** A registered person image, reusable for 30 days. */
+export interface PersonFileRef {
+  fileId: string;
+  /** ISO 8601. When the vendor stops recognising `fileId`. */
+  expiresAt: string;
+}
+
+export interface CreateTryOnInput {
+  /** The person, as a reused `file_id`. */
+  personFileId: string;
+  /** The garment, as a public URL. Never uploaded. */
+  garmentImageUrl: string;
+  garmentCategory: GarmentCategory;
+  /** Only meaningful for `full_body` and `lower_body`. */
+  changeShoes?: boolean;
+}
+
+export interface TaskState {
   taskId: string;
   status: 'pending' | 'processing' | 'succeeded' | 'failed';
-  resultImageUrl: string | null;
-  error: string | null;
-}
-
-/** Thrown for any non-success response from the vendor. */
-export class YouCamError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-    readonly code?: string,
-  ) {
-    super(message);
-    this.name = 'YouCamError';
-  }
+  /** YouCam's S3 URL. Expires in 2 hours — hand straight to storage. */
+  resultUrl: string | null;
+  error: YouCamError | null;
 }
 
 /** True when the server has enough config to talk to YouCam at all. */
@@ -61,33 +137,306 @@ export function isConfigured(): boolean {
   return hasYouCamCredentials;
 }
 
-/**
- * Start an apparel try-on job.
- *
- * TODO(youcam): implement. Auth with `env.YOUCAM_API_KEY` against
- * `env.YOUCAM_API_BASE_URL`; do not hardcode either.
- */
-export async function createTryOnTask(_input: YouCamTryOnInput): Promise<YouCamTask> {
-  void env;
-  throw new Error('not implemented');
+/** Remaining rate-limit budget, surfaced on /health for debugging. */
+export function rateLimitBudget(): number {
+  return limiter.available();
+}
+
+// ---------------------------------------------------------------------------
+// HTTP
+// ---------------------------------------------------------------------------
+
+function requireConfig(): { baseUrl: string; apiKey: string } {
+  if (!env.YOUCAM_API_BASE_URL || !env.YOUCAM_API_KEY) {
+    throw youCamError(
+      'InvalidAccessToken',
+      'YOUCAM_API_KEY and YOUCAM_API_BASE_URL must both be set',
+    );
+  }
+  return { baseUrl: env.YOUCAM_API_BASE_URL, apiKey: env.YOUCAM_API_KEY };
 }
 
 /**
- * Poll a try-on job.
+ * Call the YouCam API.
  *
- * TODO(youcam): implement. Callers poll this until status is terminal, so it
- * must be cheap and must not throw on a still-pending task.
+ * Note the auth header is `Bearer ` with exactly one space — the vendor is
+ * strict about it, and a stray space reads as an invalid token rather than a
+ * malformed header.
  */
-export async function getTryOnTask(_taskId: string): Promise<YouCamTask> {
-  throw new Error('not implemented');
+async function callApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { baseUrl, apiKey } = requireConfig();
+  await limiter.acquire();
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        ...init.headers,
+      },
+    });
+  } catch (cause) {
+    throw youCamError(
+      'unknown_internal_error',
+      `Network failure calling ${path}: ${String(cause)}`,
+    );
+  }
+
+  const text = await response.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    // Non-JSON body — handled by the status check below.
+  }
+
+  if (!response.ok) {
+    const parsed = body as { error_code?: string; error?: string } | null;
+    throw youCamError(
+      parsed?.error_code ?? codeForHttpStatus(response.status),
+      parsed?.error ?? `HTTP ${response.status} from ${path}: ${text.slice(0, 300)}`,
+      response.status,
+    );
+  }
+
+  return body as T;
+}
+
+// ---------------------------------------------------------------------------
+// Upload path — used once per user, never for garments
+// ---------------------------------------------------------------------------
+
+/** Validate an image against the documented constraints before spending a call. */
+export function validateImage(bytes: ArrayBuffer, contentType: string): void {
+  if (!YOUCAM_LIMITS.ACCEPTED_CONTENT_TYPES.includes(contentType as 'image/jpg')) {
+    throw youCamError(
+      'InvalidParameters',
+      `Unsupported content type "${contentType}" — only jpg and png are accepted`,
+    );
+  }
+  if (bytes.byteLength > YOUCAM_LIMITS.MAX_FILE_BYTES) {
+    throw youCamError(
+      'exceed_max_filesize',
+      `Image is ${bytes.byteLength} bytes, over the ${YOUCAM_LIMITS.MAX_FILE_BYTES} limit`,
+    );
+  }
 }
 
 /**
- * Upload an image to the vendor if their API requires hosted images rather
- * than accepting a URL or raw bytes on the task-creation call.
+ * Register a file, PUT its bytes, and return a reusable reference.
  *
- * TODO(youcam): DELETE THIS if the API accepts image URLs directly.
+ * Two hops by design on the vendor's side: `POST /s2s/v2.0/file` reserves an
+ * id and hands back a presigned S3 request, then the bytes go straight to S3.
+ *
+ * The PUT deliberately does **not** carry our Authorization header — the
+ * presigned URL carries its own credentials in the query string, and an extra
+ * Authorization header makes S3 reject the request.
  */
-export async function uploadImage(_bytes: ArrayBuffer, _contentType: string): Promise<string> {
-  throw new Error('not implemented');
+export async function uploadPersonImage(
+  bytes: ArrayBuffer,
+  contentType: string,
+  fileName = 'person.jpg',
+): Promise<PersonFileRef> {
+  validateImage(bytes, contentType);
+
+  const registration = await callApi<FileRegistrationResponse>(API_PATHS.file, {
+    method: 'POST',
+    body: JSON.stringify({
+      files: [{ content_type: contentType, file_name: fileName, file_size: bytes.byteLength }],
+    } satisfies FileRegistrationRequest),
+  });
+
+  const file = registration.data?.files?.[0];
+  const upload = file?.requests?.[0];
+
+  if (!file?.file_id || !upload?.url) {
+    throw youCamError(
+      registration.error_code ?? 'unknown_internal_error',
+      `File registration returned no upload target: ${JSON.stringify(registration).slice(0, 300)}`,
+    );
+  }
+
+  // Send exactly the headers the vendor handed back, and nothing else.
+  const uploadHeaders: Record<string, string> = {};
+  for (const [key, value] of Object.entries(upload.headers ?? {})) {
+    uploadHeaders[key] = String(value);
+  }
+
+  const putResponse = await fetch(upload.url, {
+    method: upload.method ?? 'PUT',
+    headers: uploadHeaders,
+    body: bytes,
+  });
+
+  if (!putResponse.ok) {
+    throw youCamError(
+      'unknown_internal_error',
+      `Presigned upload failed: HTTP ${putResponse.status} ${await putResponse.text().catch(() => '')}`.slice(
+        0,
+        300,
+      ),
+    );
+  }
+
+  return {
+    fileId: file.file_id,
+    expiresAt: new Date(Date.now() + YOUCAM_LIMITS.FILE_TTL_MS).toISOString(),
+  };
 }
+
+/** True when a stored file reference is still usable. */
+export function isFileRefValid(fileId: string | null, expiresAt: string | null): boolean {
+  if (!fileId || !expiresAt) return false;
+  const expiry = Date.parse(expiresAt);
+  return Number.isFinite(expiry) && expiry > Date.now();
+}
+
+// ---------------------------------------------------------------------------
+// Task path — the steady state, no uploads
+// ---------------------------------------------------------------------------
+
+/**
+ * Create a try-on task.
+ *
+ * Person by `src_file_id` (reused), garment by `ref_file_url` (passed straight
+ * through). Mixing an id on one side with a URL on the other is explicitly
+ * supported, and is the whole point of the design here.
+ */
+export async function createTryOnTask(input: CreateTryOnInput): Promise<string> {
+  const body: Record<string, unknown> = {
+    src_file_id: input.personFileId,
+    ref_file_url: input.garmentImageUrl,
+    garment_category: input.garmentCategory,
+  };
+
+  // Only send when set — it affects full_body and lower_body only, and the
+  // reference does not list it among the documented optional fields.
+  if (input.changeShoes !== undefined) {
+    body['change_shoes'] = input.changeShoes;
+  }
+
+  const response = await callApi<TaskCreateResponse>(API_PATHS.task, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+  const taskId = response.data?.task_id;
+  if (!taskId) {
+    throw youCamError(
+      response.error_code ?? 'unknown_internal_error',
+      `Task creation returned no task_id: ${JSON.stringify(response).slice(0, 300)}`,
+    );
+  }
+
+  return taskId;
+}
+
+/** Fetch a task's current state. Does not throw for a still-running task. */
+export async function getTaskState(taskId: string): Promise<TaskState> {
+  const response = await callApi<TaskStatusResponse>(`${API_PATHS.task}/${taskId}`);
+  const data = response.data;
+
+  if (data?.task_status === 'success') {
+    const url = data.results?.url;
+    if (!url) {
+      return {
+        taskId,
+        status: 'failed',
+        resultUrl: null,
+        error: new YouCamError(
+          toTryOnError('unknown_internal_error', 'Task succeeded but returned no result URL'),
+        ),
+      };
+    }
+    return { taskId, status: 'succeeded', resultUrl: url, error: null };
+  }
+
+  if (data?.task_status === 'error') {
+    return {
+      taskId,
+      status: 'failed',
+      resultUrl: null,
+      error: new YouCamError(toTryOnError(data.error, data.error ?? 'Task failed')),
+    };
+  }
+
+  return {
+    taskId,
+    status: data?.task_status === 'running' ? 'processing' : 'pending',
+    resultUrl: null,
+    error: null,
+  };
+}
+
+export interface WaitOptions {
+  /** Give up after this long. Defaults to 2 minutes. */
+  timeoutMs?: number;
+  /** First poll delay. Doubles up to `maxIntervalMs`. */
+  initialIntervalMs?: number;
+  maxIntervalMs?: number;
+}
+
+/**
+ * Poll a task to completion with capped exponential backoff.
+ *
+ * Backoff matters more than usual here: the rate limit is per-IP, so a tight
+ * poll loop on one try-on eats the budget every other user shares.
+ *
+ * This is the interim implementation. `tasks.ts` wraps it behind `TaskResolver`
+ * so the webhook route can take over without touching callers.
+ */
+export async function waitForTask(taskId: string, options: WaitOptions = {}): Promise<TaskState> {
+  const timeoutMs = options.timeoutMs ?? 120_000;
+  const maxIntervalMs = options.maxIntervalMs ?? 8_000;
+  let interval = options.initialIntervalMs ?? 1_000;
+
+  const deadline = Date.now() + timeoutMs;
+
+  for (;;) {
+    const state = await getTaskState(taskId);
+    if (state.status === 'succeeded' || state.status === 'failed') {
+      return state;
+    }
+
+    if (Date.now() + interval > deadline) {
+      return {
+        taskId,
+        status: 'failed',
+        resultUrl: null,
+        error: new YouCamError(
+          toTryOnError('task_timeout', `Task ${taskId} did not finish within ${timeoutMs}ms`),
+        ),
+      };
+    }
+
+    await sleep(interval);
+    interval = Math.min(interval * 2, maxIntervalMs);
+  }
+}
+
+/**
+ * Download a result before its URL expires.
+ *
+ * Called the instant a task succeeds. The two-hour TTL means these bytes must
+ * reach our own storage promptly — see `storage.ts`.
+ */
+export async function downloadResult(
+  url: string,
+): Promise<{ bytes: ArrayBuffer; contentType: string }> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw youCamError(
+      'error_download_image',
+      `Could not download result from ${url}: HTTP ${response.status}`,
+    );
+  }
+
+  return {
+    bytes: await response.arrayBuffer(),
+    contentType: response.headers.get('content-type') ?? 'image/jpeg',
+  };
+}
+
+export { YouCamError } from './youcam-errors.js';

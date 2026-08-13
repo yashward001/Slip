@@ -1,67 +1,90 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { useRouter } from 'expo-router';
 
 /**
  * Body scan.
  *
- * Captures a full-body photo, runs pose detection on-device, and sends only the
- * landmarks to the backend. The photo itself is never uploaded — see
- * `lib/pose.ts` for the outstanding decision on which pose runtime to use here.
+ * Loads the backend's `/scan` page — the same page the extension side panel
+ * embeds. That is deliberate: MediaPipe Pose is a browser library, and rather
+ * than porting it to React Native (native modules, no managed workflow) or
+ * moving pose detection to the server (the body photo would have to be
+ * uploaded), we run it in a WebView on the one screen that needs it.
  *
- * TODO(mobile): capture → detectPose → POST /fit with landmarks + heightCm,
- * plus a framing guide overlay. A badly framed shot yields confidently wrong
- * measurements, which is worse than refusing the capture.
+ * One pose implementation, no native modules, and the photo still never leaves
+ * the device. After onboarding the app only ever *reads* the stored profile,
+ * so it never needs pose again.
  */
 export default function Scan() {
-  const [permission, requestPermission] = useCameraPermissions();
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  if (!permission) {
-    return (
-      <View style={styles.center}>
-        <Text>Checking camera permission…</Text>
-      </View>
-    );
+  const scanUrl = `${process.env['EXPO_PUBLIC_API_BASE_URL'] ?? 'http://localhost:8787'}/scan`;
+
+  /** The scan page posts a completion message when the profile is saved. */
+  function handleMessage(event: WebViewMessageEvent) {
+    try {
+      const message = JSON.parse(event.nativeEvent.data) as {
+        type?: string;
+        profileId?: string;
+      };
+      if (message.type === 'SLIP_SCAN_COMPLETE') {
+        router.replace('/cart');
+      }
+    } catch {
+      // Not one of ours — the page may log other things.
+    }
   }
 
-  if (!permission.granted) {
+  if (error) {
     return (
       <View style={styles.center}>
+        <Text style={styles.error}>{error}</Text>
         <Text style={styles.body}>
-          Slip needs the camera to build your body profile. The photo stays on your device.
+          Check that the backend is running and that EXPO_PUBLIC_API_BASE_URL points at it. On a
+          physical device that must be your machine&apos;s LAN IP, not localhost.
         </Text>
-        <Pressable style={styles.button} onPress={() => void requestPermission()}>
-          <Text style={styles.buttonText}>Grant camera access</Text>
-        </Pressable>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <CameraView style={styles.camera} facing="front" />
-      <View style={styles.controls}>
-        <Text style={styles.body}>Stand back so your whole body is in frame.</Text>
-        <Pressable style={styles.button}>
-          <Text style={styles.buttonText}>Capture (not implemented)</Text>
-        </Pressable>
-      </View>
+      <WebView
+        source={{ uri: scanUrl }}
+        style={styles.webview}
+        // The scan page needs the camera, and asks for it itself.
+        mediaCapturePermissionGrantType="grant"
+        allowsInlineMediaPlayback
+        onMessage={handleMessage}
+        onLoadEnd={() => setLoading(false)}
+        onError={() => setError('Could not load the scan page.')}
+      />
+      {loading && (
+        <View style={styles.center}>
+          <ActivityIndicator />
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
-  camera: { flex: 1 },
-  controls: { padding: 24, gap: 12 },
-  body: { fontSize: 15, opacity: 0.75, textAlign: 'center', lineHeight: 22 },
-  button: {
-    borderWidth: 1,
-    borderColor: '#888',
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
+  webview: { flex: 1 },
+  center: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
   },
-  buttonText: { fontSize: 16 },
+  body: { fontSize: 14, opacity: 0.7, textAlign: 'center', lineHeight: 20 },
+  error: { fontSize: 15, color: '#c0392b', textAlign: 'center' },
 });

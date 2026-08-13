@@ -1,12 +1,12 @@
-import type { BodyMeasurements, CartItem, FitEstimate, Product, SizeChart } from '@slip/shared';
+import type { CartItem, Product, SizeChart } from '@slip/shared';
 
 /**
- * Mock fixtures backing the stubbed routes.
+ * Mock fixtures for the routes that are still stubbed.
  *
- * These exist so the extension and mobile app can be built against real,
- * correctly-typed responses before any feature logic lands. Every value here
- * is plausible but invented. Delete this module once the routes are real —
- * if it is still imported at demo time, something is not wired up.
+ * Shrinking, by design. `/fit` and `/vto` no longer appear here — they run
+ * real logic now. What remains backs `/cart` (pending auth) and the LLM
+ * size-chart fallback. Every value is plausible but invented; if this module
+ * still has importers at demo time, those paths are not wired up.
  */
 
 export const MOCK_PRODUCT: Product = {
@@ -18,10 +18,18 @@ export const MOCK_PRODUCT: Product = {
   price: 45.9,
   currency: 'USD',
   imageUrls: ['https://static.example.com/mock/shirt-front.jpg'],
+  modelWornImageUrl: 'https://static.example.com/mock/shirt-on-model.jpg',
   availableSizes: ['XS', 'S', 'M', 'L', 'XL'],
   sizeChart: null,
 };
 
+/**
+ * Returned by the stubbed `/parse-size-chart`.
+ *
+ * `basis` is stated rather than left unknown so the fit engine has something
+ * unambiguous to work with while the LLM parser is unimplemented. A real parse
+ * should return `'unknown'` whenever the page does not actually say.
+ */
 export const MOCK_SIZE_CHART: SizeChart = {
   garmentType: 'top',
   unit: 'cm',
@@ -36,63 +44,13 @@ export const MOCK_SIZE_CHART: SizeChart = {
   },
 };
 
-export const MOCK_MEASUREMENTS: BodyMeasurements = {
-  shoulderWidthCm: 41.2,
-  chestCm: 93.5,
-  waistCm: 78.0,
-  hipCm: 96.4,
-  inseamCm: 79.1,
-  armLengthCm: 58.7,
-  torsoLengthCm: 52.3,
-};
-
-/** One mock estimate per size, so `/fit` can return a full ranked list. */
-export function mockFitEstimate(size: string): FitEstimate {
-  const bySize: Record<string, { verdict: FitEstimate['verdict']; confidence: number }> = {
-    XS: { verdict: 'too_small', confidence: 0.82 },
-    S: { verdict: 'snug', confidence: 0.76 },
-    M: { verdict: 'good', confidence: 0.71 },
-    L: { verdict: 'loose', confidence: 0.68 },
-    XL: { verdict: 'too_large', confidence: 0.74 },
-  };
-  const entry = bySize[size] ?? { verdict: 'good' as const, confidence: 0.5 };
-
-  return {
-    size,
-    verdict: entry.verdict,
-    confidence: entry.confidence,
-    perMeasurementDeltas: [
-      {
-        measurement: 'chest',
-        bodyCm: MOCK_MEASUREMENTS.chestCm,
-        garmentCm: MOCK_SIZE_CHART.measurements[size]?.chest ?? MOCK_MEASUREMENTS.chestCm,
-        deltaCm:
-          (MOCK_SIZE_CHART.measurements[size]?.chest ?? MOCK_MEASUREMENTS.chestCm) -
-          MOCK_MEASUREMENTS.chestCm,
-        chartUnit: 'cm',
-      },
-      {
-        measurement: 'shoulder',
-        bodyCm: MOCK_MEASUREMENTS.shoulderWidthCm,
-        garmentCm:
-          MOCK_SIZE_CHART.measurements[size]?.shoulder ?? MOCK_MEASUREMENTS.shoulderWidthCm,
-        deltaCm:
-          (MOCK_SIZE_CHART.measurements[size]?.shoulder ?? MOCK_MEASUREMENTS.shoulderWidthCm) -
-          MOCK_MEASUREMENTS.shoulderWidthCm,
-        chartUnit: 'cm',
-      },
-    ],
-    rationale: `MOCK — no fit math has run. Size ${size} placeholder verdict.`,
-  };
-}
-
 export const MOCK_CART_ITEMS: CartItem[] = [
   {
     id: 'mock-cart-item-1',
-    userId: 'mock-user',
+    userId: 'local-user',
     product: MOCK_PRODUCT,
     selectedSize: 'M',
-    fitEstimate: mockFitEstimate('M'),
+    fitEstimate: null,
     tryOnImageUrl: null,
     addedAt: '2026-01-01T00:00:00.000Z',
   },
