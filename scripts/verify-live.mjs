@@ -17,6 +17,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { statSync } from 'node:fs';
 
 const BASE = `http://localhost:${process.env.PORT ?? 8787}`;
 const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -87,10 +88,35 @@ function landmarks() {
  * nothing about what to do. The precondition is knowable up front, so check it
  * up front.
  */
+/**
+ * Refuse to run against a backend older than the build on disk.
+ *
+ * Node does not hot-reload. Three separate debugging rounds on this project
+ * ended in "restart the backend", and each time the symptom was a 404 on a
+ * route that plainly exists in the source — which reads as a routing bug, not
+ * a stale process. `/health` already reports uptime, so the process start time
+ * is knowable, and comparing it against the build is cheap.
+ */
+function requireCurrentBuild(health) {
+  const startedAt = Date.now() - (health.uptimeSeconds ?? 0) * 1000;
+  const builtAt = statSync('packages/backend/dist/index.js').mtimeMs;
+
+  if (builtAt <= startedAt) return;
+
+  const staleBy = Math.round((builtAt - startedAt) / 1000);
+  console.error(
+    `\n\x1b[31mThe running backend predates the current build by ${staleBy}s.\x1b[0m\n`,
+  );
+  console.error('It cannot serve routes added since it started. Restart it:\n');
+  console.error('  node --env-file=.env packages/backend/dist/index.js\n');
+  process.exit(1);
+}
+
 async function requireBackend() {
   try {
     const res = await fetch(`${BASE}/health`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    requireCurrentBuild(await res.json());
   } catch {
     console.error(`\n\x1b[31mNo backend listening on ${BASE}.\x1b[0m\n`);
     console.error('Start it in another terminal, then rerun:\n');
@@ -295,9 +321,10 @@ if (manualId) {
     { method: 'PUT', body: JSON.stringify({ tryOnPortraitDataUrl: tinyJpeg }) },
     token,
   );
+  const portraitAttached = attached.status === 200;
   check(
     'PUT /body-profile/:id/portrait accepts a photo',
-    attached.status === 200,
+    portraitAttached,
     `got ${attached.status}: ${JSON.stringify(attached.body).slice(0, 160)}`,
   );
 
@@ -317,8 +344,10 @@ if (manualId) {
    */
   check(
     'attaching a portrait clears any YouCam file reference',
-    row?.youcam_file_id === null,
-    `youcam_file_id is ${row?.youcam_file_id}`,
+    portraitAttached && row?.youcam_file_id === null,
+    portraitAttached
+      ? `youcam_file_id is ${row?.youcam_file_id}`
+      : 'no portrait was attached, so this proves nothing',
   );
 
   // The bytes must be readable back — this is the restart path.
