@@ -121,6 +121,67 @@ const token = signIn.session.access_token;
 const userId = signIn.user.id;
 
 // ---------------------------------------------------------------------------
+section('Scan page — served assets actually resolve');
+
+/**
+ * The check that would have caught the dead onboarding flow.
+ *
+ * The scan bundle was built with a relative `base`, so its HTML referenced
+ * `./assets/index-*.js`. The backend serves the document at `/scan` with no
+ * trailing slash, so that resolved against `/` and 404'd. The page rendered
+ * its static HTML shell with no JavaScript behind it, and the side panel's
+ * "Start body scan" button opened an iframe that just sat there — no camera,
+ * no error, nothing to say what was wrong.
+ *
+ * Fetching /scan and getting a 200 was never enough: the document was always
+ * fine. What broke was everything it pointed at. So this resolves each
+ * reference the way a browser would, relative to the document URL, and fetches
+ * it. Both URL forms are checked because the panel uses one and a human typing
+ * the URL will use the other.
+ */
+for (const scanPath of ['/scan', '/scan/']) {
+  const docUrl = new URL(scanPath, BASE);
+  const res = await fetch(docUrl);
+  check(`GET ${scanPath} serves the document`, res.ok, `HTTP ${res.status}`);
+  if (!res.ok) continue;
+
+  const html = await res.text();
+  const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((u) => !u.startsWith('data:') && !u.startsWith('http'));
+
+  check(`${scanPath} references at least one asset`, refs.length > 0, 'no script tags found');
+
+  for (const ref of refs) {
+    const resolved = new URL(ref, docUrl);
+    const assetRes = await fetch(resolved);
+    check(
+      `  ${ref} resolves from ${scanPath}`,
+      assetRes.ok,
+      `HTTP ${assetRes.status} at ${resolved.pathname} — the scan page will render an inert shell`,
+    );
+  }
+}
+
+/**
+ * The pose assets are fetched at runtime, so scraping the HTML cannot see them.
+ *
+ * They had the identical bug and it had to be fixed separately: `'./wasm'` and
+ * `'./models/…'` are hand-written strings in pose.ts, which Vite's `base` never
+ * rewrites. That failure surfaced one step later than the script 404 — the
+ * height question rendered fine and the model only failed when the camera step
+ * asked for it, which is a long way to walk a user before anything breaks.
+ */
+for (const asset of [
+  '/scan/wasm/vision_wasm_internal.js',
+  '/scan/wasm/vision_wasm_internal.wasm',
+  '/scan/models/pose_landmarker_lite.task',
+]) {
+  const res = await fetch(new URL(asset, BASE));
+  check(`${asset} is served`, res.ok, `HTTP ${res.status} — the camera step will fail`);
+}
+
+// ---------------------------------------------------------------------------
 section('Body profile — the Supabase write path');
 
 const created = await req(

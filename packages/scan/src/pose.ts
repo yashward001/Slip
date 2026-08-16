@@ -24,9 +24,21 @@ import type { PoseLandmarks, PoseWorldLandmarks } from '@slip/shared';
 let landmarker: PoseLandmarker | null = null;
 let loading: Promise<PoseLandmarker> | null = null;
 
-/** Both files are copied into the bundle by the build — see README. */
-const WASM_PATH = './wasm';
-const MODEL_PATH = './models/pose_landmarker_lite.task';
+/**
+ * Both files are copied into the bundle by the build — see README.
+ *
+ * Absolute, and deliberately so. These were `'./wasm'` and `'./models/…'`,
+ * which resolve against the *document* URL. The backend serves the page at
+ * `/scan` with no trailing slash, so they resolved to `/wasm` and `/models/…`
+ * and 404'd. Vite's `base` does not reach them: it rewrites the asset
+ * references it emits, not hand-written strings fetched at runtime, so the
+ * same bug had to be fixed twice in two places.
+ *
+ * The failure landed one step into onboarding — the height question rendered
+ * fine, and the model only failed once the camera step asked for it.
+ */
+const WASM_PATH = '/scan/wasm';
+const MODEL_PATH = '/scan/models/pose_landmarker_lite.task';
 
 /**
  * Load the model. Expensive (several MB) — call once and reuse.
