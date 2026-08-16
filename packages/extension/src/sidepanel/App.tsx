@@ -325,22 +325,31 @@ export function App() {
         ) : (
           <section>
             <p className="muted">
-              Slip needs your measurements before it can size anything. Typing them takes a
-              minute and is more accurate than a photo — no camera, no account needed.
+              Set up once and Slip sizes every product page you open. Three steps —
+              account, measurements, and a photo to see clothes on.
             </p>
-            <button type="button" onClick={() => setShowScan(true)}>
-              Add my measurements
+
+            {/*
+              Sign-up opens in a tab rather than this panel.
+              A panel is ~310px wide and gets torn down every time it loses
+              focus, which is a poor place to fill in a multi-step form. A tab
+              also gives the photo step a usable preview.
+            */}
+            <button
+              type="button"
+              onClick={() => void chrome.tabs.create({ url: SCAN_URL })}
+            >
+              Create an account
             </button>
 
             {/*
-              The other half of the answer for a returning user. Their profile
-              lives on their account, so signing in restores it — measurements
-              and photo — rather than making them do this again on every new
-              machine.
+              The returning user's path. Their profile lives on the account, so
+              signing in restores measurements and photo rather than making
+              them redo this on every new machine.
             */}
             {!auth.signedIn && auth.configured && (
               <>
-                <p className="muted">Already set this up? Sign in and it comes back.</p>
+                <p className="muted">Already have an account? Sign in and it comes back.</p>
                 <SignIn auth={auth} compact />
               </>
             )}
@@ -584,39 +593,51 @@ function SignIn({
     );
   }
 
+  /**
+   * Email and password first, Google second.
+   *
+   * Sign-up happens on the onboarding page and issues an email/password
+   * account, so that is the credential a returning user actually has. Putting
+   * Google on top and hiding the matching form behind a link asked people to
+   * hunt for the one method that would work for them.
+   */
   return (
     <section>
       {!compact && <h3>Sign in</h3>}
 
-      <button type="button" onClick={() => void auth.signInWithGoogle()} disabled={auth.busy}>
-        {auth.busy ? 'Working…' : 'Continue with Google'}
+      <input
+        type="email"
+        placeholder="Email"
+        autoComplete="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      <input
+        type="password"
+        placeholder="Password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        // Enter is what people press in a two-field login form.
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !auth.busy) void auth.signInWithPassword(email, password);
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => void auth.signInWithPassword(email, password)}
+        disabled={auth.busy || !email || !password}
+      >
+        {auth.busy ? 'Working…' : 'Sign in'}
       </button>
 
       {showPassword ? (
-        <>
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button
-            type="button"
-            onClick={() => void auth.signInWithPassword(email, password)}
-            disabled={auth.busy}
-          >
-            Sign in
-          </button>
-        </>
+        <button type="button" onClick={() => void auth.signInWithGoogle()} disabled={auth.busy}>
+          Continue with Google
+        </button>
       ) : (
         <button type="button" className="link" onClick={() => setShowPassword(true)}>
-          Use email and password instead
+          Use Google instead
         </button>
       )}
 

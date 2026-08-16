@@ -37,7 +37,7 @@ import { detectPose } from './pose.js';
 
 const API_BASE = new URL('..', location.href).href.replace(/\/$/, '');
 
-type Step = 'height' | 'full-body' | 'portrait' | 'manual' | 'done';
+type Step = 'account' | 'height' | 'full-body' | 'portrait' | 'manual' | 'photo' | 'done';
 
 interface State {
   step: Step;
@@ -48,6 +48,11 @@ interface State {
   busy: boolean;
   /** Set when the camera prompt never appeared, which needs its own recovery. */
   cameraPromptBlocked: boolean;
+  /** Session from sign-up, used to write the profile to the new account. */
+  accessToken: string | null;
+  email: string | null;
+  /** The profile once saved, so the photo step knows what to attach to. */
+  profileId: string | null;
 }
 
 const state: State = {
@@ -59,14 +64,20 @@ const state: State = {
    * circumferences that decide most size charts, a tape measure beats the
    * scan, which models them from landmark widths rather than measuring them.
    * The camera flow stays available for anyone who prefers it.
+   *
+   * The account comes first, though: everything after it is written to that
+   * account, which is what lets the extension pick it all up on sign-in.
    */
-  step: 'manual',
+  step: 'account',
   heightCm: null,
   fullBodyPose: null,
   portraitDataUrl: null,
   error: null,
   busy: false,
   cameraPromptBlocked: false,
+  accessToken: null,
+  email: null,
+  profileId: null,
 };
 
 const app = document.getElementById('app')!;
@@ -107,6 +118,11 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
  * scan runs before any sign-in prompt.
  */
 const ACCESS_TOKEN = new URLSearchParams(location.search).get('token');
+
+/** The token to write with: the one from sign-up, or one the panel passed in. */
+function authToken(): string | null {
+  return state.accessToken ?? ACCESS_TOKEN;
+}
 
 /** Tell the embedding side panel that onboarding finished. */
 function notifyHost(profileId: string): void {
@@ -194,7 +210,7 @@ async function submit(): Promise<void> {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(ACCESS_TOKEN ? { Authorization: `Bearer ${ACCESS_TOKEN}` } : {}),
+        ...(authToken() ? { Authorization: `Bearer ${authToken()!}` } : {}),
       },
       body: JSON.stringify({
         heightCm: state.heightCm,
@@ -266,7 +282,7 @@ async function submitManual(values: Record<string, number | undefined>): Promise
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(ACCESS_TOKEN ? { Authorization: `Bearer ${ACCESS_TOKEN}` } : {}),
+        ...(authToken() ? { Authorization: `Bearer ${authToken()!}` } : {}),
       },
       body: JSON.stringify({
         ...values,
@@ -282,7 +298,10 @@ async function submitManual(values: Record<string, number | undefined>): Promise
     }
 
     const result = (await response.json()) as CreateBodyProfileResponse;
-    state.step = 'done';
+    state.profileId = result.profile.id;
+    // The photo is the last step, not a separate errand later: someone who
+    // just typed four measurements is still here and still willing.
+    state.step = 'photo';
     state.error = null;
     notifyHost(result.profile.id);
   } catch (e) {
@@ -291,6 +310,89 @@ async function submitManual(values: Record<string, number | undefined>): Promise
     state.busy = false;
     render();
   }
+}
+
+/** Create the account the rest of onboarding writes to. */
+async function submitAccount(email: string, password: string, mode: 'sign-up' | 'sign-in') {
+  state.busy = true;
+  state.error = null;
+  render();
+
+  try {
+    const response = await fetch(`${API_BASE}/auth/${mode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+
+    const body = (await response.json().catch(() => null)) as {
+      accessToken?: string;
+      email?: string;
+      error?: { message?: string };
+    } | null;
+
+    if (!response.ok || !body?.accessToken) {
+      throw new Error(body?.error?.message ?? `Server returned ${response.status}`);
+    }
+
+    state.accessToken = body.accessToken;
+    state.email = body.email ?? email;
+    state.step = 'manual';
+    state.error = null;
+  } catch (e) {
+    state.error = (e as Error).message;
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+/** Attach the mannequin photo to the profile just created. */
+async function submitPhoto(dataUrl: string) {
+  if (!state.profileId) return;
+
+  state.busy = true;
+  state.error = null;
+  render();
+
+  try {
+    const response = await fetch(`${API_BASE}/body-profile/${state.profileId}/portrait`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken() ? { Authorization: `Bearer ${authToken()!}` } : {}),
+      },
+      body: JSON.stringify({ tryOnPortraitDataUrl: dataUrl }),
+    });
+
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      throw new Error(body?.error?.message ?? `Server returned ${response.status}`);
+    }
+
+    state.step = 'done';
+    state.error = null;
+  } catch (e) {
+    state.error = (e as Error).message;
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+/** Read a picked file as the data URL shape the server expects. */
+function readFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('That image could not be read.'));
+    reader.onerror = () => reject(new Error('That image could not be read.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 function render(): void {
@@ -488,6 +590,124 @@ function render(): void {
     };
   }
 
+  if (state.step === 'account') {
+    /**
+     * Step one of three.
+     *
+     * The account exists before the measurements so that everything after it
+     * is written to a real user id. Onboarding signed-out would produce an
+     * anonymous profile that then has to be replayed into the account on first
+     * sign-in — a path that exists for the extension's sake but is pure
+     * downside here, where an account is being created anyway.
+     */
+    section.innerHTML = `
+      <h1>Create your account</h1>
+      <p class="muted">Your measurements and photo are saved to this account, so the
+      Slip extension picks them up wherever you sign in.</p>
+
+      <label for="a-email">Email</label>
+      <input id="a-email" type="email" autocomplete="email" placeholder="you@example.com" />
+
+      <label for="a-password">Password</label>
+      <input id="a-password" type="password" autocomplete="new-password"
+             placeholder="At least 8 characters" />
+
+      <button id="a-submit" ${state.busy ? 'disabled' : ''}>
+        ${state.busy ? 'Working…' : 'Create account'}
+      </button>
+      <button id="a-signin" class="link">I already have an account</button>
+      <p class="step-count">Step 1 of 3</p>
+    `;
+
+    const emailEl = section.querySelector<HTMLInputElement>('#a-email')!;
+    const passwordEl = section.querySelector<HTMLInputElement>('#a-password')!;
+
+    const submit = (mode: 'sign-up' | 'sign-in') => {
+      const email = emailEl.value.trim();
+      const password = passwordEl.value;
+
+      if (!email.includes('@')) {
+        state.error = 'Enter a valid email address.';
+        render();
+        return;
+      }
+      if (password.length < 8) {
+        state.error = 'Use a password of at least 8 characters.';
+        render();
+        return;
+      }
+      void submitAccount(email, password, mode);
+    };
+
+    section.querySelector<HTMLButtonElement>('#a-submit')!.onclick = () => submit('sign-up');
+    // Resuming, not starting over: someone who abandoned onboarding halfway
+    // should be able to come back and finish rather than be told the email is
+    // taken and left there.
+    section.querySelector<HTMLButtonElement>('#a-signin')!.onclick = () => submit('sign-in');
+  }
+
+  if (state.step === 'photo') {
+    /**
+     * Step three: the mannequin.
+     *
+     * A file picker, not a camera. This page can be opened as a tab where the
+     * camera would work, but the same page is embedded in the extension's side
+     * panel, where Chrome will not draw a permission prompt at all. One control
+     * that works in both places beats two that each work in one.
+     */
+    section.innerHTML = `
+      <h1>Add your photo</h1>
+      <p class="muted">This is the photo clothes get shown on. Chest up, shoulders and
+      face clearly visible, plain background if you can — it works best when the
+      subject fills most of the frame.</p>
+
+      <input id="p-file" type="file" accept="image/*" />
+      <img id="p-preview" class="preview" hidden alt="Your photo" />
+
+      <button id="p-save" ${state.busy ? 'disabled' : ''} disabled>
+        ${state.busy ? 'Saving…' : 'Finish'}
+      </button>
+      <button id="p-skip" class="link">Skip for now — I'll add it later</button>
+      <p class="step-count">Step 3 of 3</p>
+    `;
+
+    const fileEl = section.querySelector<HTMLInputElement>('#p-file')!;
+    const preview = section.querySelector<HTMLImageElement>('#p-preview')!;
+    const save = section.querySelector<HTMLButtonElement>('#p-save')!;
+    let picked: string | null = null;
+
+    fileEl.onchange = () => {
+      const file = fileEl.files?.[0];
+      if (!file) return;
+
+      void readFile(file)
+        .then((dataUrl) => {
+          picked = dataUrl;
+          // Show it back before committing: a wrong or sideways photo is
+          // obvious here and invisible once it is only a row in a table.
+          preview.src = dataUrl;
+          preview.hidden = false;
+          save.disabled = state.busy;
+        })
+        .catch((e: Error) => {
+          state.error = e.message;
+          render();
+        });
+    };
+
+    save.onclick = () => {
+      if (picked) void submitPhoto(picked);
+    };
+
+    // Measurements are already saved by this point, so skipping costs nothing
+    // and the extension can collect the photo later.
+    section.querySelector<HTMLButtonElement>('#p-skip')!.onclick = () => {
+      state.step = 'done';
+      state.error = null;
+      render();
+    };
+  }
+
   if (state.step === 'manual') {
     /**
      * The camera-free path.
@@ -534,6 +754,7 @@ function render(): void {
         ${state.busy ? 'Saving…' : 'Save measurements'}
       </button>
       <button id="m-back" class="link">Use the camera to measure me instead</button>
+      <p class="step-count">Step 2 of 3</p>
     `;
 
     section.querySelector<HTMLButtonElement>('#m-back')!.onclick = () => {
@@ -582,10 +803,11 @@ function render(): void {
   if (state.step === 'done') {
     section.innerHTML = `
       <h1>You're set</h1>
-      <p class="muted">Your measurements are saved — you won't be asked again. Slip will
-      size every product page you open from now on.</p>
-      <p class="muted">To see clothes on <em>you</em> rather than a model, add a photo
-      from the Slip panel. Fit advice works without one.</p>
+      <p class="muted">Everything is saved to <strong>${state.email ?? 'your account'}</strong>.</p>
+      <p class="muted">Open the Slip panel on any product page and sign in with that
+      email — your measurements and photo come with you, and you can try things on
+      straight away.</p>
+      <p class="muted">You can close this tab.</p>
     `;
   }
 

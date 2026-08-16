@@ -238,3 +238,12 @@ ul {
   padding-bottom: 12px;
   border-bottom: 1px solid currentColor;
 }
+
+input {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}

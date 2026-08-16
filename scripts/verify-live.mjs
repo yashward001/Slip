@@ -371,6 +371,86 @@ if (manualId) {
 }
 
 // ---------------------------------------------------------------------------
+section('Sign-up — the onboarding page issues a real account');
+
+/**
+ * The whole point of the hosted onboarding: an account created there must be
+ * one the extension can sign into, holding the measurements and photo entered
+ * during sign-up.
+ */
+const newEmail = `verify+${signIn.user.id.slice(0, 8)}-${Math.floor(Date.now() / 1000)}@slip.demo`;
+const newPassword = 'VerifyPass2026!';
+
+const signedUp = await req('/auth/sign-up', {
+  method: 'POST',
+  body: JSON.stringify({ email: newEmail, password: newPassword }),
+});
+check(
+  'POST /auth/sign-up creates an account',
+  signedUp.status === 201 && Boolean(signedUp.body?.accessToken),
+  `got ${signedUp.status}: ${JSON.stringify(signedUp.body).slice(0, 140)}`,
+);
+
+/**
+ * It must return a *session*, not just a user. The next thing onboarding does
+ * is write a body profile, which needs a token — handing back only a user id
+ * would put a second failure point in the middle of the flow.
+ */
+if (signedUp.body?.accessToken) {
+  const fresh = await req('/body-profile/me', undefined, signedUp.body.accessToken);
+  check(
+    'the new session works immediately, with no profile yet',
+    fresh.status === 200 && fresh.body?.profile === null,
+    `got ${fresh.status}: ${JSON.stringify(fresh.body).slice(0, 120)}`,
+  );
+
+  const written = await req(
+    '/body-profile/manual',
+    {
+      method: 'POST',
+      body: JSON.stringify({ heightCm: 170, chestCm: 92, waistCm: 78, hipCm: 96 }),
+    },
+    signedUp.body.accessToken,
+  );
+  check('measurements attach to the new account', written.status === 201);
+
+  // Sign in again, as the extension will, and expect it all back.
+  const reSignIn = await req('/auth/sign-in', {
+    method: 'POST',
+    body: JSON.stringify({ email: newEmail, password: newPassword }),
+  });
+  check('POST /auth/sign-in returns a session', reSignIn.status === 200);
+
+  if (reSignIn.body?.accessToken) {
+    const restored = await req('/body-profile/me', undefined, reSignIn.body.accessToken);
+    check(
+      'signing in restores the profile entered during sign-up',
+      restored.body?.profile?.measurements?.chestCm === 92,
+      JSON.stringify(restored.body?.profile?.measurements ?? null).slice(0, 120),
+    );
+  }
+}
+
+// A second sign-up on the same address has one useful answer: sign in.
+const dupe = await req('/auth/sign-up', {
+  method: 'POST',
+  body: JSON.stringify({ email: newEmail, password: newPassword }),
+});
+check('a duplicate email is refused with 409', dupe.status === 409, `got ${dupe.status}`);
+
+const wrongPassword = await req('/auth/sign-in', {
+  method: 'POST',
+  body: JSON.stringify({ email: newEmail, password: 'NotThePassword1' }),
+});
+check('a wrong password is rejected', wrongPassword.status === 401, `got ${wrongPassword.status}`);
+
+const weak = await req('/auth/sign-up', {
+  method: 'POST',
+  body: JSON.stringify({ email: `weak-${Date.now()}@slip.demo`, password: 'short' }),
+});
+check('a too-short password is refused', weak.status === 400, `got ${weak.status}`);
+
+// ---------------------------------------------------------------------------
 section('GET /body-profile/me — measurements follow the account, not the browser');
 
 /**

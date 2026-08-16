@@ -1,3 +1,4 @@
+export { authRoute } from './auth.js';
 export { healthRoute } from './health.js';
 export { vtoRoute } from './vto.js';
 export { fitRoute } from './fit.js';

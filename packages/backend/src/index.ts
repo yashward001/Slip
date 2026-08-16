@@ -9,6 +9,7 @@ import { assertSchemaCurrent } from './db/body-profiles.js';
 import { errorResponse, notFound } from './lib/errors.js';
 import { optionalAuth } from './lib/auth.js';
 import {
+  authRoute,
   bodyProfileRoute,
   cartRoute,
   fitRoute,
@@ -74,6 +75,7 @@ app.use('/vto', optionalAuth);
 app.use('/fit', optionalAuth);
 
 app.route('/health', healthRoute);
+app.route('/auth', authRoute);
 app.route('/body-profile', bodyProfileRoute);
 app.route('/vto', vtoRoute);
 app.route('/fit', fitRoute);
