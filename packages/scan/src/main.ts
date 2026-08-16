@@ -306,11 +306,37 @@ function render(): void {
 
   app.appendChild(section);
 
+  /**
+   * Errors go to the TOP, not the bottom.
+   *
+   * The camera step renders a 3:4 video at full width, which in a ~310px panel
+   * is over 400px tall — the Capture button is already near the fold and
+   * anything appended after it lands off-screen. An error the user has to
+   * scroll to find is, from where they are sitting, no error at all: the button
+   * appears to do nothing. `prepend` puts it where they are already looking.
+   */
+  /**
+   * Progress goes to the top for the same reason as errors.
+   *
+   * The shutter button relabels itself "Working…", but it sits below a
+   * 400px-tall video and is usually off-screen, so a slow first capture looks
+   * exactly like a dead button. The pose model is several megabytes and only
+   * downloads on the first Capture, which is precisely when a new user is
+   * deciding whether this thing is broken.
+   */
+  if (state.busy) {
+    const status = document.createElement('p');
+    status.className = 'muted';
+    status.textContent = 'Working… the pose model downloads on the first capture.';
+    app.prepend(status);
+  }
+
   if (state.error) {
     const error = document.createElement('p');
     error.className = 'error';
     error.textContent = state.error;
-    app.appendChild(error);
+    app.prepend(error);
+    error.scrollIntoView({ block: 'nearest' });
   }
 
   /**

@@ -43,11 +43,22 @@
         opacity: 0.45;
         font-size: 0.8rem;
       }
+      /*
+        The height cap keeps the shutter button on screen.
+
+        This page is embedded in a side panel roughly 310px wide, where a
+        full-width 3:4 video is over 400px tall. Together with the heading and
+        instructions that pushed the Capture button past the fold, so the
+        button people needed most was the one they could not see. Capping the
+        height costs some preview size and buys a reachable control; object-fit
+        keeps the framing honest.
+      */
       video {
         width: 100%;
         border-radius: 10px;
         background: #000;
         aspect-ratio: 3 / 4;
+        max-height: 42vh;
         object-fit: cover;
       }
       input,
