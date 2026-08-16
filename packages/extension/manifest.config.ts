@@ -26,15 +26,26 @@ export default defineManifest({
     default_title: 'Open Slip',
   },
 
+  /**
+   * Entry-point basenames must be unique across the whole extension.
+   *
+   * These were both `index.ts`. Rollup names output chunks after the entry's
+   * basename, so the two collided and crxjs wired the *content script* into
+   * the service-worker loader — the background code was emitted to an orphan
+   * chunk nothing imported. Clicking the toolbar icon then did nothing at all,
+   * because setPanelBehavior never ran.
+   *
+   * `pnpm verify:extension` now asserts the two resolve to different files.
+   */
   background: {
-    service_worker: 'src/background/index.ts',
+    service_worker: 'src/background/service-worker.ts',
     type: 'module',
   },
 
   content_scripts: [
     {
       matches: hostMatches,
-      js: ['src/content/index.ts'],
+      js: ['src/content/content-script.ts'],
       run_at: 'document_idle',
     },
   ],

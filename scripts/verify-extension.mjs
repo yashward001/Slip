@@ -87,6 +87,53 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+section('Entry points resolve to distinct code');
+
+/**
+ * The check that would have caught the dead service worker.
+ *
+ * Both entries were named `index.ts`. Rollup names chunks after the entry
+ * basename, so they collided and crxjs wired the content script into the
+ * service-worker loader — the background code went to an orphan chunk nothing
+ * imported. The manifest still looked perfectly valid: every path resolved,
+ * every permission was present. Only the *contents* were wrong, so clicking
+ * the toolbar icon silently did nothing.
+ */
+function resolveLoader(relPath) {
+  const source = readFileSync(join(DIST, relPath), 'utf8');
+  const match = /["'](\.?\/?assets\/[^"']+\.js)["']/.exec(source);
+  return match?.[1]?.replace(/^\.?\//, '') ?? relPath;
+}
+
+const swChunk = resolveLoader(manifest.background.service_worker);
+const csChunk = resolveLoader(manifest.content_scripts[0].js[0]);
+
+check(
+  'service worker and content script are different chunks',
+  swChunk !== csChunk,
+  `both resolve to ${swChunk}`,
+);
+
+const swSource = readFileSync(join(DIST, swChunk), 'utf8');
+check(
+  'service worker actually contains the background code',
+  swSource.includes('setPanelBehavior'),
+  'setPanelBehavior missing — the toolbar icon will do nothing',
+);
+check(
+  'service worker registers the auth message handler',
+  swSource.includes('AUTH_'),
+  'auth messages will never be answered',
+);
+
+const csSource = readFileSync(join(DIST, csChunk), 'utf8');
+check(
+  'content script actually contains the extraction code',
+  csSource.includes('PRODUCT_DETECTED'),
+  'product detection will never fire',
+);
+
+// ---------------------------------------------------------------------------
 section('Build-time env substitution');
 // The check that would have caught the silent auth outage.
 
