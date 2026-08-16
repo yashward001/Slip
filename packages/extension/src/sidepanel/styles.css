@@ -225,3 +225,16 @@ ul {
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.portrait {
+  width: 72px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+  align-self: flex-start;
+}
+
+.profile-summary {
+  padding-bottom: 12px;
+  border-bottom: 1px solid currentColor;
+}

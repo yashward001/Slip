@@ -401,3 +401,53 @@ export async function portraitBytes(profile: StoredBodyProfile): Promise<ArrayBu
   if (bytes) profile.tryOnPortraitBytes = bytes;
   return bytes;
 }
+
+/**
+ * The account's current body profile.
+ *
+ * This is what makes a profile belong to the *user* rather than to the browser
+ * it was created in. Until now the only pointer to a profile was a
+ * `bodyProfileId` in the extension's `chrome.storage.local`, so signing in on a
+ * second machine found nothing and asked a returning user to measure
+ * themselves again.
+ *
+ * Most recent wins. The table is append-only by design — past scans are kept so
+ * measurements can be re-derived — so "the profile" is the newest row.
+ */
+export async function getLatestProfileForUser(userId: string): Promise<StoredBodyProfile | null> {
+  if (!hasSupabaseCredentials || isAnonymous(userId)) return null;
+
+  const { data, error } = await getSupabase()
+    .from('body_profiles')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw new Error(`Failed to load body profile: ${error.message}`);
+  if (!data) return null;
+
+  const profile: StoredBodyProfile = {
+    id: data.id,
+    userId: data.user_id,
+    heightCm: Number(data.height_cm),
+    poseLandmarks: data.pose_landmarks,
+    poseWorldLandmarks: data.pose_world_landmarks,
+    source: data.source ?? 'scan',
+    portraitPath: data.portrait_path ?? null,
+    hasPortrait: Boolean(data.portrait_path),
+    ...(data.portrait_content_type
+      ? { tryOnPortraitContentType: data.portrait_content_type }
+      : {}),
+    measurements: data.measurements,
+    youcamFileId: data.youcam_file_id,
+    youcamFileExpiresAt: data.youcam_file_expires_at,
+    clientProfileId: data.client_profile_id ?? null,
+    createdAt: data.created_at,
+  };
+
+  // Warm the cache so a later try-on in this process skips the round trip.
+  memory.set(profile.id, profile);
+  return profile;
+}

@@ -1,4 +1,5 @@
 import type {
+  MyBodyProfileResponse,
   AddCartItemRequest,
   AddCartItemResponse,
   ApiError,
@@ -81,6 +82,16 @@ export const SCAN_URL = `${BASE_URL}/scan`;
 
 export const api = {
   health: () => request<HealthResponse>('/health'),
+
+  /**
+   * The account's profile, if it has one.
+   *
+   * Makes measurements follow the user rather than the browser: the local
+   * `bodyProfileId` is per-device, so a second machine had no idea the account
+   * had already onboarded.
+   */
+  myBodyProfile: (token: AccessToken) =>
+    request<MyBodyProfileResponse>('/body-profile/me', undefined, token),
 
   createBodyProfile: (body: CreateBodyProfileRequest) =>
     post<CreateBodyProfileResponse>('/body-profile', body),

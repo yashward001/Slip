@@ -1,5 +1,11 @@
 import type { Product, SizeChart } from './product.js';
-import type { BodyMeasurements, BodyProfile, PoseLandmarks, PoseWorldLandmarks } from './body.js';
+import type {
+  BodyMeasurements,
+  BodyProfile,
+  BodyProfileSource,
+  PoseLandmarks,
+  PoseWorldLandmarks,
+} from './body.js';
 import type { FitEstimate } from './fit.js';
 import type { CartItem } from './cart.js';
 import type { RetailerGroup } from '../cart/grouping.js';
@@ -213,4 +219,24 @@ export interface AddCartItemResponse {
 export interface DeleteCartItemResponse {
   deleted: true;
   id: string;
+}
+
+/**
+ * The signed-in user's profile, as the panel needs it.
+ *
+ * Deliberately not the full `BodyProfile`: landmarks are large, useless to a
+ * client, and are body data that need not travel. `portraitUrl` is included so
+ * the panel can show the user the photo it holds for them.
+ */
+export interface MyBodyProfileResponse {
+  profile: {
+    id: string;
+    userId: string;
+    heightCm: number;
+    measurements: BodyMeasurements;
+    source: BodyProfileSource;
+    hasPortrait: boolean;
+    portraitUrl: string | null;
+    createdAt: string;
+  } | null;
 }

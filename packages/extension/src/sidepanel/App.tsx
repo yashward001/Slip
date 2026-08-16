@@ -4,6 +4,7 @@ import {
   isPersisted,
   resolveGarmentReference,
   type FitCaveat,
+  type MyBodyProfileResponse,
 } from '@slip/shared';
 import { onMessage, sendToTab } from '../lib/messages.js';
 import { SCAN_URL, api } from '../lib/api.js';
@@ -73,6 +74,17 @@ export function App() {
    */
   const [hasPortrait, setHasPortrait] = useState(false);
   const [portraitBusy, setPortraitBusy] = useState(false);
+  /** What the account holds, once a signed-in session has fetched it. */
+  const [account, setAccount] = useState<MyBodyProfileResponse['profile']>(null);
+  /**
+   * The token whose lookup has finished, rather than a boolean "loading".
+   *
+   * Keyed on the token so signing out and back in re-enters the loading state
+   * on its own, and so nothing has to call setState synchronously inside the
+   * effect to reset a flag — which cascades renders.
+   */
+  const [checkedToken, setCheckedToken] = useState<string | null>(null);
+  const loadingAccount = Boolean(auth.accessToken) && checkedToken !== auth.accessToken;
 
   // Restore the body profile — onboarding is once per user, not per session.
   useEffect(() => {
@@ -81,6 +93,52 @@ export function App() {
       if (stored['hasPortrait'] === true) setHasPortrait(true);
     });
   }, [setBodyProfileId]);
+
+  /**
+   * Adopt the account's profile whenever there is a session.
+   *
+   * This is what makes signing in restore someone's measurements. The local
+   * `bodyProfileId` is per-browser, so a second machine — or a cleared
+   * extension storage — would otherwise show the onboarding prompt to a user
+   * who has already measured themselves.
+   *
+   * The account wins over the local id when both exist. Sign-in also replays
+   * any local profile into the account first (see useAuth), so by this point
+   * the server copy is the more complete of the two.
+   */
+  useEffect(() => {
+    if (!auth.accessToken) return;
+
+    let cancelled = false;
+    const token = auth.accessToken;
+
+    void api
+      .myBodyProfile(auth.accessToken)
+      .then(({ profile }) => {
+        if (cancelled || !profile) return;
+        setAccount(profile);
+        setBodyProfileId(profile.id);
+        setHasPortrait(profile.hasPortrait);
+        // Mirror locally so the next panel open renders instantly, before any
+        // request completes.
+        void chrome.storage.local.set({
+          bodyProfileId: profile.id,
+          hasPortrait: profile.hasPortrait,
+        });
+      })
+      .catch((e: Error) => {
+        // A failed lookup must not strand someone who has a working local
+        // profile — it is a restore, not a precondition.
+        console.warn('[slip] could not load the account profile:', e);
+      })
+      .finally(() => {
+        if (!cancelled) setCheckedToken(token);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.accessToken, setBodyProfileId]);
 
   // The scan page reports completion by postMessage from its iframe.
   useEffect(() => {
@@ -259,15 +317,33 @@ export function App() {
             title="Body scan"
             allow="camera"
           />
+        ) : loadingAccount ? (
+          // Say nothing about onboarding until the account has been checked.
+          // Telling a returning user to measure themselves and then replacing
+          // it a second later reads as the extension having forgotten them.
+          <p className="muted">Checking your account…</p>
         ) : (
           <section>
             <p className="muted">
-              Slip needs a quick body scan before it can estimate fit or run a try-on. Two photos,
-              about a minute — the full-body one never leaves your device. No account needed.
+              Slip needs your measurements before it can size anything. Typing them takes a
+              minute and is more accurate than a photo — no camera, no account needed.
             </p>
             <button type="button" onClick={() => setShowScan(true)}>
-              Start body scan
+              Add my measurements
             </button>
+
+            {/*
+              The other half of the answer for a returning user. Their profile
+              lives on their account, so signing in restores it — measurements
+              and photo — rather than making them do this again on every new
+              machine.
+            */}
+            {!auth.signedIn && auth.configured && (
+              <>
+                <p className="muted">Already set this up? Sign in and it comes back.</p>
+                <SignIn auth={auth} compact />
+              </>
+            )}
           </section>
         )}
       </main>
@@ -299,6 +375,26 @@ export function App() {
   return (
     <main className="slip">
       <Header auth={auth} tab={tab} setTab={setTab} />
+
+      {/*
+        What Slip is sizing you against. Kept visible because a verdict from
+        numbers the user cannot see is not something they can sanity-check —
+        and a wrong height silently skews every measurement derived from it.
+      */}
+      {account && (
+        <section className="profile-summary">
+          <h3>Your measurements</h3>
+          <p className="muted">
+            {Math.round(account.heightCm)}cm · chest {Math.round(account.measurements.chestCm)} ·
+            waist {Math.round(account.measurements.waistCm)} · hip{' '}
+            {Math.round(account.measurements.hipCm)}
+            {account.source === 'manual' ? ' · measured' : ' · from a scan'}
+          </p>
+          <button type="button" className="link" onClick={() => setShowScan(true)}>
+            Update measurements
+          </button>
+        </section>
+      )}
 
       <section>
         <h2>{product.title}</h2>
@@ -358,6 +454,14 @@ export function App() {
           demanding a photo up front would gate the useful part of the product
           behind the optional part.
         */}
+        {/*
+          Show what is on file. A photo the user cannot see is a photo they
+          cannot tell is wrong, or out of date, or someone else's.
+        */}
+        {account?.portraitUrl && (
+          <img className="portrait" src={account.portraitUrl} alt="Your try-on photo" />
+        )}
+
         <label className="portrait-picker">
           <input
             type="file"

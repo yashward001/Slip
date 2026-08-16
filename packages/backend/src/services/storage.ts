@@ -116,3 +116,10 @@ export async function loadPortrait(path: string): Promise<ArrayBuffer | null> {
   if (error || !data) return null;
   return data.arrayBuffer();
 }
+
+/** Public URL for a stored object, so the panel can show the photo back. */
+export function publicUrl(objectPath: string): string | null {
+  if (!isConfigured()) return null;
+  const { data } = getSupabase().storage.from(env.SUPABASE_STORAGE_BUCKET).getPublicUrl(objectPath);
+  return data.publicUrl;
+}

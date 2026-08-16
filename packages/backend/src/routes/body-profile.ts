@@ -12,9 +12,11 @@ import { badRequest, errorResponse } from '../lib/errors.js';
 import {
   ANONYMOUS_USER_ID,
   attachPortrait,
+  getLatestProfileForUser,
   migrateLocalProfile,
   saveBodyProfile,
 } from '../db/body-profiles.js';
+import { publicUrl } from '../services/storage.js';
 import { currentUser, requireAuth } from '../lib/auth.js';
 import { MAX_HEIGHT_CM, MIN_HEIGHT_CM } from '@slip/shared';
 
@@ -172,6 +174,45 @@ bodyProfileRoute.post('/manual', async (c) => {
     if (e instanceof ManualMeasurementError) {
       return badRequest(c, 'invalid_measurements', e.message);
     }
+    return errorResponse(c, 500, 'body_profile_failed', (e as Error).message);
+  }
+});
+
+/**
+ * GET /body-profile/me — the signed-in user's profile.
+ *
+ * The endpoint that makes a profile belong to a person rather than a browser.
+ * The only pointer to a profile used to be an id in the extension's
+ * `chrome.storage.local`, so signing in on another machine — or after clearing
+ * extension storage — found nothing and asked a returning user to measure
+ * themselves again.
+ *
+ * Returns 200 with `profile: null` rather than 404. "This account has no
+ * profile yet" is a normal state on first use, not an error, and making the
+ * caller distinguish a missing profile from a failed request invites treating
+ * a network blip as "you never onboarded".
+ */
+bodyProfileRoute.get('/me', requireAuth, async (c) => {
+  const user = currentUser(c);
+
+  try {
+    const profile = await getLatestProfileForUser(user.id);
+    if (!profile) return c.json({ profile: null });
+
+    return c.json({
+      profile: {
+        id: profile.id,
+        userId: profile.userId,
+        heightCm: profile.heightCm,
+        measurements: profile.measurements,
+        source: profile.source,
+        hasPortrait: profile.hasPortrait,
+        // The photo itself, so the panel can show what it has on file.
+        portraitUrl: profile.portraitPath ? publicUrl(profile.portraitPath) : null,
+        createdAt: profile.createdAt,
+      },
+    });
+  } catch (e) {
     return errorResponse(c, 500, 'body_profile_failed', (e as Error).message);
   }
 });

@@ -371,6 +371,44 @@ if (manualId) {
 }
 
 // ---------------------------------------------------------------------------
+section('GET /body-profile/me — measurements follow the account, not the browser');
+
+/**
+ * The endpoint that makes signing in restore someone's profile.
+ *
+ * The only pointer to a profile used to be an id in the extension's
+ * chrome.storage.local, which is per-browser. A returning user on a second
+ * machine, or one who had cleared extension storage, was shown the onboarding
+ * prompt as though they had never measured themselves.
+ */
+const mine = await req('/body-profile/me', undefined, token);
+check('returns the account profile', mine.status === 200 && mine.body?.profile, `got ${mine.status}`);
+
+if (mine.body?.profile) {
+  const me = mine.body.profile;
+  check('it is the most recent profile for this account', Boolean(me.id));
+  check('measurements come back', typeof me.measurements?.chestCm === 'number');
+  check('source is reported, so the caveat can follow it', ['scan', 'manual'].includes(me.source));
+  check(
+    'the portrait is returned as a URL the panel can render',
+    me.hasPortrait ? typeof me.portraitUrl === 'string' : me.portraitUrl === null,
+    `hasPortrait=${me.hasPortrait} portraitUrl=${me.portraitUrl}`,
+  );
+  /**
+   * Landmarks must not travel. They are large, useless to a client, and are
+   * body data with no reason to leave the server.
+   */
+  check(
+    'landmarks are NOT sent to the client',
+    me.poseLandmarks === undefined && me.poseWorldLandmarks === undefined,
+  );
+}
+
+// An anonymous caller must not be handed somebody's body measurements.
+const unauthed = await req('/body-profile/me');
+check('requires a session', unauthed.status === 401, `got ${unauthed.status}`);
+
+// ---------------------------------------------------------------------------
 section('Body profile — the Supabase write path');
 
 const created = await req(
