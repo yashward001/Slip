@@ -50,22 +50,36 @@ export async function initPoseLandmarker(): Promise<PoseLandmarker> {
 
   loading ??= (async () => {
     const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
-    const instance = await PoseLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: MODEL_PATH,
-        // GPU is dramatically faster but unavailable in some WebView contexts;
-        // the caller retries on CPU if this throws.
-        delegate: 'GPU',
-      },
-      runningMode: 'IMAGE',
-      numPoses: 1,
-      // A body scan is a still photo, so we can afford strict thresholds —
-      // rejecting a bad capture is much cheaper than a wrong measurement.
-      minPoseDetectionConfidence: 0.6,
-      minPosePresenceConfidence: 0.6,
-      minTrackingConfidence: 0.6,
-      outputSegmentationMasks: false,
-    });
+
+    const create = (delegate: 'GPU' | 'CPU') =>
+      PoseLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: MODEL_PATH, delegate },
+        runningMode: 'IMAGE',
+        numPoses: 1,
+        // A body scan is a still photo, so we can afford strict thresholds —
+        // rejecting a bad capture is much cheaper than a wrong measurement.
+        minPoseDetectionConfidence: 0.6,
+        minPosePresenceConfidence: 0.6,
+        minTrackingConfidence: 0.6,
+        outputSegmentationMasks: false,
+      });
+
+    /**
+     * GPU first, CPU as a real fallback.
+     *
+     * This retry was described in a comment here but never actually written,
+     * so any context without a usable GPU — some WebViews, and a sandboxed
+     * extension panel among them — failed outright at "Could not load the pose
+     * model". Since this runs once per user at onboarding, a slower CPU pass
+     * is enormously better than no scan at all.
+     */
+    let instance: PoseLandmarker;
+    try {
+      instance = await create('GPU');
+    } catch (e) {
+      console.warn('[slip/scan] GPU delegate unavailable, falling back to CPU.', e);
+      instance = await create('CPU');
+    }
 
     landmarker = instance;
     return instance;

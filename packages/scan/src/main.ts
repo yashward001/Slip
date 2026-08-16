@@ -115,6 +115,16 @@ function stopCamera(): void {
 
 /** Grab the current video frame as both a bitmap and a JPEG data URL. */
 async function capture(video: HTMLVideoElement): Promise<{ bitmap: ImageBitmap; dataUrl: string }> {
+  /**
+   * A video with no frame yet reports 0x0, and a 0x0 canvas captures nothing.
+   * Left unchecked that produced an empty bitmap, which failed later during
+   * pose detection as "no person detected" — sending the user off to fix their
+   * stance when the real problem was that no pixels had been read at all.
+   */
+  if (!video.videoWidth || !video.videoHeight) {
+    throw new Error('The camera has not sent a frame yet. Give it a second, then capture again.');
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
@@ -241,13 +251,31 @@ function render(): void {
       });
 
     section.querySelector<HTMLButtonElement>('#shutter')!.onclick = async () => {
+      /**
+       * Grab the frame BEFORE anything re-renders.
+       *
+       * `render()` replaces the whole subtree, which destroys this `<video>`
+       * and builds a fresh one whose stream has not attached yet. Setting
+       * `busy` first — to disable the button and show "Working…" — therefore
+       * meant capturing from an element with `videoWidth === 0`: a blank
+       * frame, and a capture that could never succeed no matter how well the
+       * user stood. The feedback has to come after the pixels are safely out.
+       */
+      let frame: { bitmap: ImageBitmap; dataUrl: string };
+      try {
+        frame = await capture(video);
+      } catch (e) {
+        state.error = (e as Error).message;
+        render();
+        return;
+      }
+
       state.busy = true;
       state.error = null;
       render();
 
       try {
-        const liveVideo = document.querySelector<HTMLVideoElement>('#video')!;
-        const { bitmap, dataUrl } = await capture(liveVideo);
+        const { bitmap, dataUrl } = frame;
 
         if (isFullBody) {
           // Reject a bad capture here rather than deriving a confidently wrong
