@@ -39,6 +39,8 @@ interface State {
   portraitDataUrl: string | null;
   error: string | null;
   busy: boolean;
+  /** Set when the camera prompt never appeared, which needs its own recovery. */
+  cameraPromptBlocked: boolean;
 }
 
 const state: State = {
@@ -48,6 +50,7 @@ const state: State = {
   portraitDataUrl: null,
   error: null,
   busy: false,
+  cameraPromptBlocked: false,
 };
 
 const app = document.getElementById('app')!;
@@ -67,12 +70,42 @@ function notifyHost(profileId: string): void {
   window.parent?.postMessage({ type: 'SLIP_SCAN_COMPLETE', profileId }, '*');
 }
 
+/**
+ * How long to wait for the camera before assuming the prompt never appeared.
+ *
+ * `getUserMedia` has no timeout of its own: while a permission prompt is
+ * pending it simply does not settle. If the prompt cannot be shown at all —
+ * which is the case for a cross-origin iframe inside a Chrome side panel —
+ * the promise hangs forever and the user watches a black rectangle with no
+ * error, because there is no error. Anything past a few seconds is not a slow
+ * camera, it is a prompt that is never coming.
+ */
+const CAMERA_PROMPT_TIMEOUT_MS = 8000;
+
 async function startCamera(): Promise<MediaStream> {
-  stream ??= await navigator.mediaDevices.getUserMedia({
+  if (stream) return stream;
+
+  const gum = navigator.mediaDevices.getUserMedia({
     video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
     audio: false,
   });
-  return stream;
+
+  // Race, but keep the original promise alive: if the user grants late, the
+  // stream still arrives and gets stored rather than leaking an open device.
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('CAMERA_PROMPT_TIMEOUT')), CAMERA_PROMPT_TIMEOUT_MS);
+  });
+  void gum.then((s) => {
+    stream ??= s;
+  });
+
+  try {
+    stream = await Promise.race([gum, timeout]);
+    return stream;
+  } finally {
+    clearTimeout(timer!);
+  }
 }
 
 function stopCamera(): void {
@@ -191,7 +224,19 @@ function render(): void {
         video.srcObject = s;
       })
       .catch((e: Error) => {
-        state.error = `Camera unavailable: ${e.message}`;
+        /**
+         * A timeout here is not a broken camera — it is a permission prompt
+         * that Chrome had nowhere to draw. Say that, and say what to do,
+         * because "Camera unavailable: CAMERA_PROMPT_TIMEOUT" would send
+         * someone hunting through their system settings for no reason.
+         */
+        const blocked = e.message === 'CAMERA_PROMPT_TIMEOUT';
+        state.cameraPromptBlocked = blocked;
+        state.error = blocked
+          ? 'The camera permission prompt never appeared — Chrome cannot show one over a ' +
+            'side panel. Allow the camera once in a normal tab and this panel will pick ' +
+            'up the same permission.'
+          : `Camera unavailable: ${e.message}`;
         render();
       });
 
@@ -238,6 +283,39 @@ function render(): void {
     error.className = 'error';
     error.textContent = state.error;
     app.appendChild(error);
+  }
+
+  /**
+   * Recovery for the blocked-prompt case.
+   *
+   * Chrome cannot draw a permission prompt over a side panel, so inside the
+   * panel's iframe `getUserMedia` never settles. The grant is per-origin, and
+   * this page is served from our own origin, so the way out is to open the
+   * same URL as a top-level tab, grant there once, and come back — the iframe
+   * then inherits the grant and needs no prompt at all.
+   *
+   * `window.open` is used rather than a chrome API because this page is not an
+   * extension page; it has no access to `chrome.tabs`. A user gesture is
+   * required, which a click satisfies.
+   */
+  if (state.cameraPromptBlocked) {
+    const actions = document.createElement('div');
+    actions.className = 'step';
+
+    const openTab = document.createElement('button');
+    openTab.textContent = 'Open in a tab to allow the camera';
+    openTab.onclick = () => window.open(location.href, '_blank', 'noopener');
+
+    const retry = document.createElement('button');
+    retry.textContent = 'I allowed it — try again';
+    retry.onclick = () => {
+      state.error = null;
+      state.cameraPromptBlocked = false;
+      render();
+    };
+
+    actions.append(openTab, retry);
+    app.appendChild(actions);
   }
 }
 
