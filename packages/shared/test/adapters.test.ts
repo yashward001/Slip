@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   chartFromGuide,
   chartFromMeasureGuide,
   measureGuideUrl,
   resolveProductId,
   resolveStoreId,
+  setRelayedZaraGlobals,
+  zaraAdapter,
 } from '../src/adapters/zara.js';
 import { resolveAdapter, supportedHostnames } from '../src/adapters/registry.js';
 import { resolveGarmentReference } from '../src/vto/reference.js';
@@ -193,6 +195,66 @@ describe('Zara — id derivation', () => {
     expect(measureGuideUrl('11719', '550329804')).toBe(
       'https://www.zara.com/itxrest/4/catalog/store/11719/product/550329804/size-measure-guide?locale=en_US',
     );
+  });
+});
+
+describe('Zara — relayed page globals', () => {
+  /**
+   * The isolated-world bug, pinned.
+   *
+   * A content script shares the DOM with the page but not the JS context, so
+   * `window.zara` is invisible to it and the store id read as undefined on
+   * every locale. Nothing threw — the adapter just fell back to the US store
+   * and returned measurements for the wrong region, which for a fit product is
+   * worse than returning nothing. The MAIN-world bridge relays the ids; these
+   * tests fail if that relay stops being consumed.
+   */
+  afterEach(() => {
+    setRelayedZaraGlobals(null);
+  });
+
+  it('uses the relayed store id instead of the US fallback', async () => {
+    setRelayedZaraGlobals({ storeId: '10711', colorProductIds: { '250': '556169732' } });
+
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      requested.push(url);
+      return Promise.resolve(
+        new Response(JSON.stringify({ sizeGuideInfo: null, measureGuideInfo: null }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    });
+
+    await zaraAdapter.fetchSizeChart!({
+      url: 'https://www.zara.com/sg/en/p08062417.html',
+      document: undefined as unknown as Document,
+      product: {
+        title: 'Baggy Fit Denim Bermuda Shorts',
+        selectedColorwayKey: null,
+        colorways: [{ key: 'a', colorId: '250', articleId: null }],
+      } as never,
+    });
+
+    vi.unstubAllGlobals();
+
+    // 10711 is Singapore. 11719 is the US fallback that the bug always hit.
+    expect(requested[0]).toContain('/store/10711/');
+    expect(requested[0]).not.toContain('/store/11719/');
+    expect(requested[0]).toContain('/product/556169732/');
+  });
+
+  it('still falls back when nothing is relayed', () => {
+    setRelayedZaraGlobals(null);
+    expect(resolveStoreId(null).derived).toBe(false);
+  });
+
+  it('ignores a relay that carries no store id', () => {
+    // A bridge that answers with a payload missing the id must not be mistaken
+    // for a successful derivation.
+    setRelayedZaraGlobals({ colorProductIds: { '250': '556169732' } });
+    expect(zaraAdapter.selectedColor!(undefined as unknown as Document)).toBe('250');
   });
 });
 

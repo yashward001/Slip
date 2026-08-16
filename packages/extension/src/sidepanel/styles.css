@@ -184,3 +184,20 @@ ul {
   object-fit: cover;
   border-radius: 6px;
 }
+
+/* Fatal-error report. Monospace and wrapped so a stack trace stays readable
+   in a panel only ~350px wide. */
+.fatal {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  margin: 0;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid #c0392b;
+  color: #c0392b;
+  max-height: 60vh;
+  overflow: auto;
+}

@@ -6,7 +6,20 @@
     <title>Slip</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!--
+      Static fallback, replaced by React on mount.
+
+      A side panel that fails to boot renders as a black void with no error
+      surface anywhere the user can see — the failure mode that cost two
+      debugging rounds on this project. If this text is visible, the HTML
+      loaded and the script did not run or threw before mounting.
+    -->
+    <div id="root">
+      <main class="slip">
+        <h1>Slip</h1>
+        <p class="muted" id="boot-status">Starting up…</p>
+      </main>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

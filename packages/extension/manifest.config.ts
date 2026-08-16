@@ -48,6 +48,20 @@ export default defineManifest({
       js: ['src/content/content-script.ts'],
       run_at: 'document_idle',
     },
+    {
+      /**
+       * Runs in the PAGE's context, not our isolated one.
+       *
+       * Content scripts share the DOM but not the JS context, so page globals
+       * like `window.zara` are invisible to the script above. This one can see
+       * them and relays the two ids we need over postMessage. It touches no
+       * extension API and holds no credential — see the file header.
+       */
+      matches: hostMatches,
+      js: ['src/content/page-bridge.ts'],
+      run_at: 'document_idle',
+      world: 'MAIN',
+    },
   ],
 
   permissions: [

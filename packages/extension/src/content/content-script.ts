@@ -1,4 +1,10 @@
-import { extractProduct, matchesProductPage, resolveAdapterForUrl } from '@slip/shared';
+import {
+  extractProduct,
+  matchesProductPage,
+  resolveAdapterForUrl,
+  setRelayedZaraGlobals,
+  type RelayedZaraGlobals,
+} from '@slip/shared';
 import { onMessage, sendToRuntime } from '../lib/messages.js';
 
 /**
@@ -14,6 +20,42 @@ import { onMessage, sendToRuntime } from '../lib/messages.js';
  */
 
 let scanning = false;
+
+/**
+ * Ask the MAIN-world bridge for the page's own globals.
+ *
+ * We cannot read `window.zara` from here — a content script gets its own JS
+ * context, so the page's variables are invisible even though the DOM is shared.
+ * `page-bridge.ts` runs in the page's context and answers over postMessage.
+ *
+ * Resolves to `null` on timeout rather than rejecting: the adapter has a
+ * documented fallback, and a slow or absent bridge must not block extraction.
+ */
+function requestPageGlobals(timeoutMs = 500): Promise<RelayedZaraGlobals | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+
+    const finish = (globals: RelayedZaraGlobals | null): void => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('message', onReply);
+      clearTimeout(timer);
+      resolve(globals);
+    };
+
+    const onReply = (event: MessageEvent): void => {
+      // Same-window only. Anything from a frame or another origin is not ours.
+      if (event.source !== window) return;
+      const data = event.data as { source?: string; zara?: RelayedZaraGlobals | null } | null;
+      if (data?.source !== 'SLIP_PAGE_GLOBALS') return;
+      finish(data.zara ?? null);
+    };
+
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    window.addEventListener('message', onReply);
+    window.postMessage({ source: 'SLIP_REQUEST_PAGE_GLOBALS' }, window.location.origin);
+  });
+}
 
 /** Run the tiered extraction and broadcast the result. */
 async function scan(): Promise<void> {
@@ -31,6 +73,11 @@ async function scan(): Promise<void> {
       sendToRuntime({ type: 'PRODUCT_CLEARED' });
       return;
     }
+
+    // Must happen before extraction: the Zara adapter reads the store id from
+    // these to build its measure-guide URL, and the wrong store id silently
+    // returns measurements for the wrong region.
+    setRelayedZaraGlobals(await requestPageGlobals());
 
     const { product, trace } = await extractProduct(document, location.href);
 

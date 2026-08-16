@@ -147,8 +147,50 @@ const DOUBLED_WHEN_FLAT: ReadonlySet<MeasurementKey> = new Set<MeasurementKey>([
 /** US store. Used only when the page globals cannot be read. */
 const FALLBACK_STORE_ID = '11719';
 
-/** Read a page global. Content scripts see the page's `window`. */
+/**
+ * Ids relayed from the page's own context.
+ *
+ * A content script cannot read `window.zara` — it runs in an isolated world
+ * with a separate JS context, so the page's globals are invisible to it. The
+ * extension's MAIN-world bridge reads them and writes them here.
+ */
+export interface RelayedZaraGlobals {
+  storeId?: string;
+  /** Colour-level product ids, keyed by the page's colour id. */
+  colorProductIds?: Record<string, string>;
+  extraInfo?: Record<string, unknown>;
+}
+
+let relayed: RelayedZaraGlobals | null = null;
+
+/** Called by the content script once the MAIN-world bridge replies. */
+export function setRelayedZaraGlobals(globals: RelayedZaraGlobals | null): void {
+  relayed = globals;
+}
+
+/**
+ * Read the page globals.
+ *
+ * Prefers what the bridge relayed. Falls back to a direct read for the case
+ * where this code somehow runs in the page's own context (tests, or a future
+ * MAIN-world execution) — direct access is correct there and costs nothing.
+ */
 function viewPayload(): ZaraViewPayload | null {
+  if (relayed) {
+    return {
+      ...(relayed.storeId != null ? { clientAppConfig: { store: { id: relayed.storeId } } } : {}),
+      product: {
+        detail: {
+          colors: Object.entries(relayed.colorProductIds ?? {}).map(([id, productId]) => ({
+            id,
+            productId,
+          })),
+        },
+        ...(relayed.extraInfo ? { extraInfo: relayed.extraInfo } : {}),
+      },
+    };
+  }
+
   const zara = (globalThis as { zara?: { viewPayload?: ZaraViewPayload } }).zara;
   return zara?.viewPayload ?? null;
 }
@@ -320,8 +362,9 @@ export const zaraAdapter: RetailerAdapter = {
     const { storeId, derived } = resolveStoreId(payload);
     if (!derived) {
       console.warn(
-        `[slip/zara] Could not read store id from window.zara.viewPayload; falling back to ` +
-          `${FALLBACK_STORE_ID} (US). Measurements may be for the wrong region.`,
+        `[slip/zara] No store id relayed from the page; falling back to ` +
+          `${FALLBACK_STORE_ID} (US). Measurements may be for the wrong region. ` +
+          `Check that the MAIN-world page bridge is running on this host.`,
       );
     }
 

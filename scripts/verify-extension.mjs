@@ -134,6 +134,80 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+section('Page globals are reachable from the isolated world');
+
+/**
+ * The checks that would have caught the wrong-region size charts.
+ *
+ * A content script shares the DOM with the page but gets its own JavaScript
+ * context, so `window.zara` — where Zara publishes the store id — reads as
+ * undefined. The adapter fell back to the US store on every locale and
+ * returned measurements for the wrong region. Nothing failed; the numbers were
+ * just quietly wrong, which is the worst kind of wrong for a fit product.
+ *
+ * The fix is a second content script declared `world: 'MAIN'`. These checks
+ * pin all three things that have to hold for the relay to work.
+ */
+const bridge = manifest.content_scripts.find((cs) => cs.world === 'MAIN');
+
+check(
+  'a MAIN-world bridge is registered',
+  Boolean(bridge),
+  'page globals are unreadable — Zara falls back to the US store id',
+);
+
+if (bridge) {
+  check(
+    'bridge covers the same hosts as the content script',
+    JSON.stringify(bridge.matches) === JSON.stringify(manifest.content_scripts[0].matches),
+    'the relay is missing on some retailers the content script runs on',
+  );
+
+  const bridgeChunk = resolveLoader(bridge.js[0]);
+  const bridgeSource = readFileSync(join(DIST, bridgeChunk), 'utf8');
+
+  check(
+    'bridge is a different chunk from the content script',
+    bridgeChunk !== csChunk,
+    `both resolve to ${bridgeChunk}`,
+  );
+
+  /**
+   * MAIN-world content scripts are classic scripts, not modules. A chunk that
+   * kept top-level `import`/`export` would fail to *parse* — the page would log
+   * a syntax error we would never see, and the relay would go silently dead.
+   */
+  check(
+    'bridge is self-contained (no top-level ESM syntax)',
+    !/^\s*(import|export)[\s{*]/m.test(bridgeSource),
+    'a MAIN-world script with import/export will not parse',
+  );
+
+  check(
+    'bridge answers the relay request',
+    bridgeSource.includes('SLIP_REQUEST_PAGE_GLOBALS') &&
+      bridgeSource.includes('SLIP_PAGE_GLOBALS'),
+    'the bridge will never reply',
+  );
+
+  check(
+    'content script asks for the relay',
+    csSource.includes('SLIP_REQUEST_PAGE_GLOBALS'),
+    'the bridge is registered but nothing consumes it',
+  );
+
+  /**
+   * This script runs with the retailer's own privileges. It reads two ids and
+   * posts them; it must never touch an extension API or carry a credential.
+   */
+  check(
+    'bridge touches no extension API',
+    !/\bchrome\s*\.\s*(runtime|storage|identity|tabs)\b/.test(bridgeSource),
+    'a MAIN-world script must not use extension APIs',
+  );
+}
+
+// ---------------------------------------------------------------------------
 section('Toolbar click can actually open the panel');
 
 /**

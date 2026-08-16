@@ -15,7 +15,9 @@ export {
   measureGuideUrl,
   resolveStoreId,
   resolveProductId,
+  setRelayedZaraGlobals,
   type ZaraMeasureGuideResponse,
+  type RelayedZaraGlobals,
 } from './zara.js';
 export {
   hmAdapter,
