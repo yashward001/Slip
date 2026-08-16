@@ -274,6 +274,27 @@ check('refusal has honest user-facing copy', /worn/i.test(flatOnly.body?.error?.
 console.log(`    "${flatOnly.body?.error?.userMessage}"`);
 
 // ---------------------------------------------------------------------------
+section('Size-chart fallback never fabricates');
+
+// This route shipped returning a hardcoded t-shirt chart, so a jeans page at an
+// unsupported retailer got fit verdicts for a different garment entirely.
+const bogus = await req('/parse-size-chart', {
+  method: 'POST',
+  body: JSON.stringify({
+    html: '<div>a jeans page from some random store, no chart anywhere</div>',
+    productUrl: 'https://uniqlo.example/jeans',
+  }),
+});
+
+check('POST /parse-size-chart responds', bogus.status === 200, `got ${bogus.status}`);
+check(
+  'returns null rather than inventing a chart',
+  bogus.body?.sizeChart === null,
+  JSON.stringify(bogus.body).slice(0, 160),
+);
+check('and reports zero confidence', bogus.body?.confidence === 0, String(bogus.body?.confidence));
+
+// ---------------------------------------------------------------------------
 section('Auth boundary — saving is gated, trying on is not');
 
 // The product decision, asserted: everything except the cart works signed out.

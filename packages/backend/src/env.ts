@@ -29,7 +29,7 @@ const envSchema = z.object({
 
   // LLM fallback for size-chart parsing.
   ANTHROPIC_API_KEY: z.string().optional(),
-  LLM_MODEL: z.string().default('claude-sonnet-5'),
+  LLM_MODEL: z.string().default('claude-opus-5'),
 
   CORS_ALLOWED_ORIGINS: z.string().default('http://localhost:5173'),
 

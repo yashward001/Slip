@@ -470,9 +470,17 @@ Every stub carries a scoped `TODO(...)` tag.
    counts and id relationships are real; only the surrounding JSON is rebuilt.
 3. **`TODO(extension)`** — surface the optional-permission opt-in so tier 1 can
    run on unclaimed hosts.
-4. **`TODO(llm)`** — `services/llm.ts`, the tier-3 fallback.
-5. **`TODO(shein)`** — add `extractSizeChart` once markup is captured by hand.
-6. **Tune** the ease constants against real garments.
+
+### Tier 3 never fabricates
+
+`services/llm.ts` reduces the page to text and table structure, then extracts a
+chart with structured outputs. Two rules it exists to enforce: it reports
+`found: false` rather than assembling a chart out of unrelated numbers, and it
+reports `basis: 'unknown'` rather than inferring body-vs-garment from how large
+the numbers look — the one guess that inverts every verdict downstream.
+
+With no `ANTHROPIC_API_KEY` it returns `null`. A null chart means the side panel
+can't offer a fit estimate for that page, which is true; try-on still works. 4. **`TODO(shein)`** — add `extractSizeChart` once markup is captured by hand. 5. **Tune** the ease constants against real garments.
 
 ## Scaffold deviations
 

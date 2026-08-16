@@ -1,15 +1,26 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ParseSizeChartResponse } from '@slip/shared';
-import { badRequest } from '../lib/errors.js';
-import { MOCK_SIZE_CHART } from '../mocks.js';
+import { badRequest, errorResponse } from '../lib/errors.js';
+import { parseSizeChartFromHtml } from '../services/llm.js';
 
 /**
- * Size-chart LLM fallback.
+ * Size-chart LLM fallback — tier 3.
  *
- * MOCKED. This is the endpoint the content script hits when
- * `resolveAdapter(hostname)` returns null, or when a matched adapter's
- * `extractSizeChart` comes back null. See `services/llm.ts`.
+ * The `resolveAdapter() === null` path: a retailer nobody has written an
+ * adapter for, or an adapter whose own chart lookup came back empty.
+ *
+ * ## It returns null rather than inventing a chart
+ *
+ * This route previously answered with a hardcoded t-shirt chart tagged
+ * `source: 'llm-fallback'` and `confidence: 0.5`. A jeans page at an
+ * unsupported retailer therefore received a chart for a completely different
+ * garment, and the fit engine — which has no way to know — computed verdicts
+ * against it. Every other guard in this project exists to stop confidently
+ * wrong verdicts; fabricating the input defeats all of them at once.
+ *
+ * A null chart is a fine outcome. The side panel simply cannot offer a fit
+ * estimate for that page, which is true, and try-on still works.
  */
 export const parseSizeChartRoute = new Hono();
 
@@ -31,11 +42,24 @@ parseSizeChartRoute.post('/', async (c) => {
     );
   }
 
-  // TODO(llm): const result = await llm.parseSizeChartFromHtml(parsed.data);
-  const body: ParseSizeChartResponse = {
-    sizeChart: { ...MOCK_SIZE_CHART, source: 'llm-fallback' },
-    confidence: 0.5,
-  };
+  try {
+    const result = await parseSizeChartFromHtml(parsed.data);
 
-  return c.json(body);
+    if (result.reason) {
+      // Not an error — most pages genuinely have no chart. Logged so a wave of
+      // "no chart found" on a retailer that clearly has one is visible.
+      console.info(`[parse-size-chart] ${parsed.data.productUrl}: ${result.reason}`);
+    }
+
+    const body: ParseSizeChartResponse = {
+      sizeChart: result.sizeChart,
+      confidence: result.confidence,
+    };
+
+    return c.json(body);
+  } catch (e) {
+    // A failed extraction must not read as "this page has no chart" — that
+    // would be indistinguishable from a confident null.
+    return errorResponse(c, 502, 'parse_failed', (e as Error).message);
+  }
 });
