@@ -54,10 +54,8 @@ export default defineManifest({
     'sidePanel',
     // Persists the body profile and the last-seen product between sessions.
     'storage',
-    // Lets the background worker know which tab the side panel belongs to.
+    // The side panel asks which tab it belongs to, to request a rescan.
     'tabs',
-    // Fires when a retailer SPA navigates without a full page load.
-    'webNavigation',
     /**
      * Sign-in. `launchWebAuthFlow` opens the provider's flow in a managed
      * window and hands back the callback URL, which is what makes OAuth

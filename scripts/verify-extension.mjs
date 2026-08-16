@@ -134,6 +134,53 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+section('Toolbar click can actually open the panel');
+
+/**
+ * A dead toolbar icon has no error surface — the click just does nothing, which
+ * is indistinguishable from a broken extension.
+ *
+ * These read the *source*, not the bundle. Both properties are structural
+ * ("this call is at module scope", "nothing disables the panel"), and the
+ * bundle interleaves CRXJS's injected reload plumbing and Supabase's code —
+ * grepping it for `onInstalled` or `enabled: false` matches theirs, not ours.
+ */
+const workerSource = readFileSync(
+  resolve(import.meta.dirname, '../packages/extension/src/background/service-worker.ts'),
+  'utf8',
+);
+
+// Strip block comments so prose about the old behaviour doesn't trip the scan.
+const workerCode = workerSource.replace(/\/\*[\s\S]*?\*\//g, '');
+
+check(
+  'source calls setPanelBehavior',
+  /setPanelBehavior/.test(workerCode),
+  'without it the toolbar icon opens nothing',
+);
+
+check(
+  'setPanelBehavior is at module scope, not inside onInstalled',
+  // MV3 restarts the worker constantly; an onInstalled-only call runs once
+  // and leaves no way to recover if it failed.
+  !/onInstalled/.test(workerCode),
+  'move it to module scope so it re-runs on every worker start',
+);
+
+check(
+  'nothing disables the panel per-tab',
+  // `enabled: false` on a tab makes the icon silently dead on that tab.
+  !/enabled\s*:\s*false/.test(workerCode) && !/enabled\s*:\s*supported/.test(workerCode),
+  'a setOptions call can disable the panel — the icon will do nothing there',
+);
+
+check(
+  'the built worker carries the call through',
+  /setPanelBehavior/.test(swSource),
+  'source has it but the bundle does not',
+);
+
+// ---------------------------------------------------------------------------
 section('Build-time env substitution');
 // The check that would have caught the silent auth outage.
 
