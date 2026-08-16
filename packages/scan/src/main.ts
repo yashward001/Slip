@@ -63,6 +63,33 @@ const state: State = {
 const app = document.getElementById('app')!;
 let stream: MediaStream | null = null;
 
+/** Seconds between pressing the shutter and the frame actually being taken. */
+const COUNTDOWN_SECONDS = 5;
+
+/**
+ * The countdown in flight, if any.
+ *
+ * Module-level so `render()` can call it off: a rebuild detaches the elements
+ * the countdown is writing to, and a timer left running against a dead node
+ * would fire a capture against a video that is no longer on the page.
+ */
+let countdown: AbortController | null = null;
+
+/** A sleep that can be called off. Rejects with AbortError when cancelled. */
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException('Countdown cancelled', 'AbortError'));
+      },
+      { once: true },
+    );
+  });
+}
+
 /**
  * The access token, when the side panel passed one.
  *
@@ -213,6 +240,17 @@ function describePoseFailure(error: PoseQualityError): string {
 }
 
 function render(): void {
+  /**
+   * Any countdown in flight belongs to elements that are about to be thrown
+   * away. Leaving it running would tick against detached nodes and then fire a
+   * capture at a `<video>` that is no longer on the page.
+   *
+   * The capture path clears `countdown` before it re-renders, so this only
+   * catches genuinely orphaned timers.
+   */
+  countdown?.abort();
+  countdown = null;
+
   app.innerHTML = '';
 
   const section = document.createElement('section');
@@ -252,9 +290,12 @@ function render(): void {
           ? 'Stand back so your whole body — head to feet — is in frame, square to the camera, arms slightly away from your sides. This one never leaves your device.'
           : "Now come close, so you're framed from the chest up with your shoulders and face clearly visible. This is the photo the try-on uses."
       }</p>
-      <video id="video" autoplay playsinline muted></video>
+      <div class="shot">
+        <video id="video" autoplay playsinline muted></video>
+        <div id="countdown" class="countdown" hidden></div>
+      </div>
       <button id="shutter" ${state.busy ? 'disabled' : ''}>
-        ${state.busy ? 'Working…' : 'Capture'}
+        ${state.busy ? 'Working…' : `Capture in ${COUNTDOWN_SECONDS}s`}
       </button>
       <p class="step-count">Step ${isFullBody ? 2 : 3} of 3</p>
     `;
@@ -281,7 +322,44 @@ function render(): void {
         render();
       });
 
-    section.querySelector<HTMLButtonElement>('#shutter')!.onclick = async () => {
+    const shutter = section.querySelector<HTMLButtonElement>('#shutter')!;
+    const counter = section.querySelector<HTMLDivElement>('#countdown')!;
+
+    shutter.onclick = async () => {
+      // A second press during the countdown calls it off rather than queueing
+      // another one — the button relabels itself, so that is what it now means.
+      if (countdown) {
+        countdown.abort();
+        return;
+      }
+
+      /**
+       * Tick the countdown in place, never through `render()`.
+       *
+       * A re-render rebuilds the `<video>`, and the replacement takes a moment
+       * to attach the stream — that is exactly the bug that made Capture
+       * photograph a 0x0 frame. So the counter writes straight to its own
+       * node and leaves the live video element untouched for the whole five
+       * seconds.
+       */
+      const signal = (countdown = new AbortController()).signal;
+      try {
+        for (let n = COUNTDOWN_SECONDS; n > 0; n--) {
+          counter.hidden = false;
+          counter.textContent = String(n);
+          shutter.textContent = 'Cancel';
+          await wait(1000, signal);
+        }
+      } catch {
+        counter.hidden = true;
+        shutter.textContent = `Capture in ${COUNTDOWN_SECONDS}s`;
+        countdown = null;
+        return;
+      }
+
+      counter.hidden = true;
+      countdown = null;
+
       /**
        * Grab the frame BEFORE anything re-renders.
        *
