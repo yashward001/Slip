@@ -70,3 +70,49 @@ export async function persistTryOnResult(
 
   return { kind: 'persisted', url: data.publicUrl };
 }
+
+/**
+ * Store the user's try-on portrait.
+ *
+ * Kept in our own bucket rather than only as a YouCam `file_id`, because that
+ * id lapses after 30 days and cannot be renewed without the original bytes.
+ * Holding the photo means a lapsed file is a re-upload we can do silently,
+ * instead of asking the user for a photo they already gave us.
+ *
+ * Overwrites deliberately: one active portrait per profile, so replacing it is
+ * the whole operation and leaving orphans behind would be the bug.
+ */
+export async function persistPortrait(
+  bytes: ArrayBuffer,
+  contentType: string,
+  userId: string,
+  profileId: string,
+): Promise<{ path: string; contentType: string }> {
+  if (!isConfigured()) {
+    throw new Error('Supabase Storage is not configured, so a portrait cannot be saved.');
+  }
+
+  const extension = contentType.includes('png') ? 'png' : 'jpg';
+  // Same user-scoped prefix the bucket's RLS policy already matches on.
+  const objectPath = `${userId}/portrait-${profileId}.${extension}`;
+
+  const { error } = await getSupabase()
+    .storage.from(env.SUPABASE_STORAGE_BUCKET)
+    .upload(objectPath, bytes, { contentType, upsert: true });
+
+  if (error) throw new Error(`Failed to store portrait: ${error.message}`);
+
+  return { path: objectPath, contentType };
+}
+
+/** Read a stored portrait back, for re-upload after a YouCam file id lapses. */
+export async function loadPortrait(path: string): Promise<ArrayBuffer | null> {
+  if (!isConfigured()) return null;
+
+  const { data, error } = await getSupabase()
+    .storage.from(env.SUPABASE_STORAGE_BUCKET)
+    .download(path);
+
+  if (error || !data) return null;
+  return data.arrayBuffer();
+}

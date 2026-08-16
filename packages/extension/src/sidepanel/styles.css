@@ -201,3 +201,27 @@ ul {
   max-height: 60vh;
   overflow: auto;
 }
+
+/* The file input itself is hidden; the label is the control. A styled label is
+   the only way to get a consistent-looking file picker across platforms. */
+.portrait-picker input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.portrait-picker span {
+  display: block;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.portrait-picker:has(input:disabled) span {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

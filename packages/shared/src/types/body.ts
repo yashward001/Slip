@@ -87,6 +87,14 @@ export interface BodyProfile {
    */
   source: BodyProfileSource;
   /**
+   * Whether a try-on portrait has been stored for this profile.
+   *
+   * Exposed rather than the path itself: clients need to know whether to ask
+   * for a photo, and nothing outside the backend should be constructing
+   * storage paths.
+   */
+  hasPortrait: boolean;
+  /**
    * YouCam's id for the user's uploaded try-on portrait. Null until the first
    * try-on. Uploaded files live 30 days, after which this must be re-uploaded.
    */

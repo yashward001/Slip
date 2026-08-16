@@ -51,7 +51,16 @@ interface State {
 }
 
 const state: State = {
-  step: 'height',
+  /**
+   * Typed measurements are the standard path.
+   *
+   * Not a fallback: the camera cannot be used in a side panel at all, since
+   * Chrome will not draw a permission prompt over one. And for the three
+   * circumferences that decide most size charts, a tape measure beats the
+   * scan, which models them from landmark widths rather than measuring them.
+   * The camera flow stays available for anyone who prefers it.
+   */
+  step: 'manual',
   heightCm: null,
   fullBodyPose: null,
   portraitDataUrl: null,
@@ -309,7 +318,7 @@ function render(): void {
       <input id="height" type="number" inputmode="numeric" placeholder="Height in cm"
              min="${MIN_HEIGHT_CM}" max="${MAX_HEIGHT_CM}" />
       <button id="next">Continue</button>
-      <button id="manual" class="link">I'd rather type my measurements</button>
+      <button id="manual" class="link">Type my measurements instead</button>
     `;
     section.querySelector<HTMLButtonElement>('#manual')!.onclick = () => {
       state.step = 'manual';
@@ -497,7 +506,7 @@ function render(): void {
       <h1>Your measurements</h1>
       <p class="muted">Use a tape measure, snug but not tight. Chest, waist and hip are
       the three that decide most size charts — the rest are optional and get
-      estimated from your height.</p>
+      estimated from your height. You only do this once.</p>
 
       <label for="m-height">Height (cm)</label>
       <input id="m-height" type="number" inputmode="numeric" placeholder="e.g. 178" />
@@ -521,41 +530,16 @@ function render(): void {
         <input id="m-arm" type="number" inputmode="numeric" placeholder="shoulder to wrist" />
       </details>
 
-      <label for="m-portrait">Photo for try-on (optional)</label>
-      <p class="muted">Chest up, shoulders and face visible. Needed only for the
-      virtual try-on image — fit advice works without it.</p>
-      <input id="m-portrait" type="file" accept="image/*" />
-
       <button id="m-save" ${state.busy ? 'disabled' : ''}>
         ${state.busy ? 'Saving…' : 'Save measurements'}
       </button>
-      <button id="m-back" class="link">Use the camera instead</button>
+      <button id="m-back" class="link">Use the camera to measure me instead</button>
     `;
 
     section.querySelector<HTMLButtonElement>('#m-back')!.onclick = () => {
       state.step = 'height';
       state.error = null;
       render();
-    };
-
-    /**
-     * A file input needs no permission, unlike getUserMedia — which is the
-     * whole reason this step exists. Read it to the same data URL shape the
-     * camera capture produces so the upload path downstream is identical.
-     */
-    section.querySelector<HTMLInputElement>('#m-portrait')!.onchange = (event) => {
-      const file = (event.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        state.portraitDataUrl = typeof reader.result === 'string' ? reader.result : null;
-      };
-      reader.onerror = () => {
-        state.error = 'That image could not be read. Try a different file.';
-        render();
-      };
-      reader.readAsDataURL(file);
     };
 
     section.querySelector<HTMLButtonElement>('#m-save')!.onclick = () => {
@@ -598,7 +582,10 @@ function render(): void {
   if (state.step === 'done') {
     section.innerHTML = `
       <h1>You're set</h1>
-      <p class="muted">Your measurements are saved. You can close this and start trying things on.</p>
+      <p class="muted">Your measurements are saved — you won't be asked again. Slip will
+      size every product page you open from now on.</p>
+      <p class="muted">To see clothes on <em>you</em> rather than a model, add a photo
+      from the Slip panel. Fit advice works without one.</p>
     `;
   }
 

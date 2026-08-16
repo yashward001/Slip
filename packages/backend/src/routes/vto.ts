@@ -7,7 +7,7 @@ import {
   type VtoResponse,
 } from '@slip/shared';
 import { badRequest, errorResponse, notFound } from '../lib/errors.js';
-import { getBodyProfile, saveYouCamFileRef } from '../db/body-profiles.js';
+import { getBodyProfile, portraitBytes, saveYouCamFileRef } from '../db/body-profiles.js';
 import { isFileRefValid, createTryOnTask, uploadPersonImage } from '../services/youcam.js';
 import { YouCamError, toTryOnError } from '../services/youcam-errors.js';
 import { persistTryOnResult } from '../services/storage.js';
@@ -84,7 +84,10 @@ vtoRoute.post('/', async (c) => {
 
     if (!isFileRefValid(profile.youcamFileId, profile.youcamFileExpiresAt)) {
       // Either the first try-on for this user, or the 30-day file has lapsed.
-      if (!profile.tryOnPortraitBytes) {
+      // From storage when this process has never seen the photo — a restart
+      // must not cost the user a portrait they already added.
+      const bytes = await portraitBytes(profile);
+      if (!bytes) {
         return c.json(
           {
             taskId: '',
@@ -92,7 +95,7 @@ vtoRoute.post('/', async (c) => {
             result: null,
             error: toTryOnError(
               'no_body_profile',
-              'Body profile has no stored try-on portrait to upload',
+              'Add a photo of yourself before running a try-on.',
             ),
           } satisfies VtoResponse,
           409,
@@ -100,7 +103,7 @@ vtoRoute.post('/', async (c) => {
       }
 
       const ref = await uploadPersonImage(
-        profile.tryOnPortraitBytes,
+        bytes,
         profile.tryOnPortraitContentType ?? 'image/jpg',
       );
       await saveYouCamFileRef(profile.id, ref);

@@ -2,6 +2,7 @@ import type { BodyProfile } from '@slip/shared';
 import type { PersonFileRef } from '../services/youcam.js';
 import { hasSupabaseCredentials } from '../env.js';
 import { getSupabase } from './supabase.js';
+import { isConfigured as hasStorage, loadPortrait, persistPortrait } from '../services/storage.js';
 
 /**
  * Body profile persistence.
@@ -24,6 +25,8 @@ export interface StoredBodyProfile extends BodyProfile {
    */
   tryOnPortraitBytes?: ArrayBuffer;
   tryOnPortraitContentType?: string;
+  /** Object path in the try-on bucket, once the portrait has been persisted. */
+  portraitPath?: string | null;
 }
 
 /**
@@ -54,6 +57,25 @@ export async function saveBodyProfile(
   // user_id anyway, but the reason it must not be written is the design one:
   // there is no account to own it yet.
   if (hasSupabaseCredentials && !isAnonymous(profile.userId)) {
+    /**
+     * Persist the photo before the row that points at it.
+     *
+     * The bytes previously lived only in this process. They were exchanged for
+     * a YouCam file id on the first try-on, so the loss only showed in the gap
+     * between adding a photo and using it — and after every restart, where the
+     * user is asked for a photo they already gave.
+     */
+    if (profile.tryOnPortraitBytes && !profile.portraitPath && hasStorage()) {
+      const stored = await persistPortrait(
+        profile.tryOnPortraitBytes,
+        profile.tryOnPortraitContentType ?? 'image/jpeg',
+        profile.userId,
+        profile.id,
+      );
+      profile.portraitPath = stored.path;
+      profile.hasPortrait = true;
+    }
+
     const { error } = await getSupabase()
       .from('body_profiles')
       .upsert({
@@ -63,6 +85,10 @@ export async function saveBodyProfile(
         pose_landmarks: profile.poseLandmarks,
         pose_world_landmarks: profile.poseWorldLandmarks,
         source: profile.source,
+        portrait_path: profile.portraitPath ?? null,
+        portrait_content_type: profile.portraitPath
+          ? (profile.tryOnPortraitContentType ?? 'image/jpeg')
+          : null,
         measurements: profile.measurements,
         youcam_file_id: profile.youcamFileId,
         youcam_file_expires_at: profile.youcamFileExpiresAt,
@@ -102,6 +128,11 @@ export async function getBodyProfile(id: string): Promise<StoredBodyProfile | nu
     poseWorldLandmarks: data.pose_world_landmarks,
     // Rows written before 0005 predate the column and are all scans.
     source: data.source ?? 'scan',
+    portraitPath: data.portrait_path ?? null,
+    hasPortrait: Boolean(data.portrait_path),
+    ...(data.portrait_content_type
+      ? { tryOnPortraitContentType: data.portrait_content_type }
+      : {}),
     measurements: data.measurements,
     youcamFileId: data.youcam_file_id,
     youcamFileExpiresAt: data.youcam_file_expires_at,
@@ -225,6 +256,7 @@ export async function migrateLocalProfile(
       poseWorldLandmarks: input.poseWorldLandmarks,
       measurements: input.measurements,
       source: input.source,
+      hasPortrait: Boolean(input.tryOnPortraitBytes),
       youcamFileId: null,
       youcamFileExpiresAt: null,
       createdAt: new Date().toISOString(),
@@ -280,18 +312,92 @@ async function listProfilesForUser(
 export async function assertSchemaCurrent(): Promise<void> {
   if (!hasSupabaseCredentials) return;
 
-  const { error } = await getSupabase().from('body_profiles').select('source').limit(1);
+  const { error } = await getSupabase()
+    .from('body_profiles')
+    .select('source, portrait_path, portrait_content_type')
+    .limit(1);
   if (!error) return;
 
-  if (/column .*source.* does not exist/i.test(error.message)) {
+  const missing = /column .*\.?(\w+).* does not exist/i.exec(error.message)?.[1];
+  const migration =
+    missing === 'source'
+      ? '0005_manual_measurements.sql'
+      : missing?.startsWith('portrait')
+        ? '0006_portrait_storage.sql'
+        : null;
+
+  if (migration) {
     console.error(
-      '\x1b[31m[schema] FATAL: body_profiles.source is missing.\x1b[0m\n' +
-        '\nApply supabase/migrations/0005_manual_measurements.sql — paste it into the\n' +
-        'Supabase SQL editor, or run `supabase db push`.\n' +
-        '\nWithout it every body profile write fails, including the camera scan.\n',
+      `\x1b[31m[schema] FATAL: body_profiles.${missing} is missing.\x1b[0m\n` +
+        `\nApply supabase/migrations/${migration} — paste it into the Supabase SQL\n` +
+        'editor, or run `supabase db push`.\n' +
+        '\nWithout it body profile writes fail, including the camera scan.\n',
     );
     process.exit(1);
   }
 
   console.warn(`\x1b[33m[schema] Could not verify body_profiles: ${error.message}\x1b[0m`);
+}
+
+/**
+ * Attach or replace the try-on portrait on an existing profile.
+ *
+ * Separate from profile creation because photos are now added later than
+ * measurements: onboarding asks for numbers, which need no permission, and the
+ * photo comes whenever the user is ready to try something on.
+ *
+ * Clears the YouCam file reference. That id points at the *previous* photo,
+ * and YouCam would happily keep rendering garments onto it — a silent wrong
+ * result, which is worse than an obvious failure.
+ */
+export async function attachPortrait(
+  profileId: string,
+  bytes: ArrayBuffer,
+  contentType: string,
+): Promise<StoredBodyProfile | null> {
+  const profile = await getBodyProfile(profileId);
+  if (!profile) return null;
+
+  profile.tryOnPortraitBytes = bytes;
+  profile.tryOnPortraitContentType = contentType;
+  profile.youcamFileId = null;
+  profile.youcamFileExpiresAt = null;
+  profile.hasPortrait = true;
+
+  if (hasSupabaseCredentials && !isAnonymous(profile.userId) && hasStorage()) {
+    const stored = await persistPortrait(bytes, contentType, profile.userId, profile.id);
+    profile.portraitPath = stored.path;
+
+    const { error } = await getSupabase()
+      .from('body_profiles')
+      .update({
+        portrait_path: stored.path,
+        portrait_content_type: contentType,
+        youcam_file_id: null,
+        youcam_file_expires_at: null,
+      })
+      .eq('id', profileId);
+
+    if (error) throw new Error(`Failed to attach portrait: ${error.message}`);
+  }
+
+  memory.set(profile.id, profile);
+  return profile;
+}
+
+/**
+ * The portrait bytes, from memory or from storage.
+ *
+ * A profile read back after a restart has no bytes in memory, only the path
+ * written when the photo was added. Without this the try-on answers 409 and
+ * asks for a photo the user already supplied.
+ */
+export async function portraitBytes(profile: StoredBodyProfile): Promise<ArrayBuffer | null> {
+  if (profile.tryOnPortraitBytes) return profile.tryOnPortraitBytes;
+  if (!profile.portraitPath) return null;
+
+  const bytes = await loadPortrait(profile.portraitPath);
+  // Cache for the next try-on in this process.
+  if (bytes) profile.tryOnPortraitBytes = bytes;
+  return bytes;
 }

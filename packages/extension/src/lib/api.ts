@@ -85,6 +85,19 @@ export const api = {
   createBodyProfile: (body: CreateBodyProfileRequest) =>
     post<CreateBodyProfileResponse>('/body-profile', body),
 
+  /**
+   * Attach or replace the photo the try-on renders garments onto.
+   *
+   * A file picker needs no permission, which is why the photo is collected
+   * here rather than by the scan page's camera — Chrome will not show a camera
+   * prompt over a side panel at all.
+   */
+  setPortrait: (profileId: string, tryOnPortraitDataUrl: string) =>
+    request<{ ok: true; hasPortrait: true }>(`/body-profile/${profileId}/portrait`, {
+      method: 'PUT',
+      body: JSON.stringify({ tryOnPortraitDataUrl }),
+    }),
+
   startTryOn: (body: VtoRequest) => post<VtoResponse>('/vto', body),
   getTryOn: (taskId: string) => request<VtoStatusResponse>(`/vto/${taskId}`),
 

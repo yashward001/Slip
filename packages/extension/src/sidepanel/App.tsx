@@ -64,10 +64,21 @@ export function App() {
     setError,
   } = useSlipStore();
 
+  /**
+   * Whether a try-on photo has been added.
+   *
+   * Cached next to the profile id rather than fetched: the panel is destroyed
+   * every time it closes, and a round trip on every open to answer "do we have
+   * a photo" would show a flash of the wrong UI each time.
+   */
+  const [hasPortrait, setHasPortrait] = useState(false);
+  const [portraitBusy, setPortraitBusy] = useState(false);
+
   // Restore the body profile — onboarding is once per user, not per session.
   useEffect(() => {
-    void chrome.storage.local.get('bodyProfileId').then((stored) => {
+    void chrome.storage.local.get(['bodyProfileId', 'hasPortrait']).then((stored) => {
       if (typeof stored['bodyProfileId'] === 'string') setBodyProfileId(stored['bodyProfileId']);
+      if (stored['hasPortrait'] === true) setHasPortrait(true);
     });
   }, [setBodyProfileId]);
 
@@ -76,8 +87,11 @@ export function App() {
     function handle(event: MessageEvent) {
       const data = event.data as { type?: string; profileId?: string } | null;
       if (data?.type === 'SLIP_SCAN_COMPLETE' && data.profileId) {
-        void chrome.storage.local.set({ bodyProfileId: data.profileId });
+        // A new profile has no photo yet. Carrying the old flag over would
+        // enable a try-on that immediately fails on the server.
+        void chrome.storage.local.set({ bodyProfileId: data.profileId, hasPortrait: false });
         setBodyProfileId(data.profileId);
+        setHasPortrait(false);
       }
     }
     window.addEventListener('message', handle);
@@ -176,6 +190,40 @@ export function App() {
     } catch (e) {
       setError((e as Error).message);
       setTryOn('error');
+    }
+  }
+
+  /**
+   * Add the photo the try-on renders onto.
+   *
+   * A file input asks the OS for a file; it never asks for camera access, so it
+   * works in a side panel where getUserMedia cannot. The image is sent as the
+   * same data URL shape the scan page's capture produces, so the server path is
+   * identical either way.
+   */
+  async function handlePortraitFile(file: File) {
+    if (!bodyProfileId) return;
+
+    setPortraitBusy(true);
+    setError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === 'string'
+            ? resolve(reader.result)
+            : reject(new Error('That image could not be read.'));
+        reader.onerror = () => reject(new Error('That image could not be read.'));
+        reader.readAsDataURL(file);
+      });
+
+      await api.setPortrait(bodyProfileId, dataUrl);
+      await chrome.storage.local.set({ hasPortrait: true });
+      setHasPortrait(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPortraitBusy(false);
     }
   }
 
@@ -303,10 +351,45 @@ export function App() {
 
       <section>
         <h3>Try on</h3>
+
+        {/*
+          The photo is asked for here, at the moment it is needed, rather than
+          during onboarding. Measurements alone already produce a fit verdict —
+          demanding a photo up front would gate the useful part of the product
+          behind the optional part.
+        */}
+        <label className="portrait-picker">
+          <input
+            type="file"
+            accept="image/*"
+            disabled={portraitBusy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handlePortraitFile(file);
+              // Clear it, so picking the same file twice still fires onChange.
+              e.target.value = '';
+            }}
+          />
+          <span>
+            {portraitBusy
+              ? 'Uploading…'
+              : hasPortrait
+                ? 'Replace your photo'
+                : 'Add a photo of yourself'}
+          </span>
+        </label>
+
+        {!hasPortrait && (
+          <p className="muted">
+            Chest up, shoulders and face clearly visible. This is the photo garments get
+            rendered onto — fit advice above works without it.
+          </p>
+        )}
+
         <button
           type="button"
           onClick={() => void handleTryOn()}
-          disabled={tryOnStatus === 'running'}
+          disabled={tryOnStatus === 'running' || !hasPortrait}
         >
           {tryOnStatus === 'running' ? 'Working…' : 'Try it on'}
         </button>

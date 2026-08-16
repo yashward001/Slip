@@ -270,6 +270,78 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+section('Try-on portrait — added after measurements, and durable');
+
+/**
+ * Photos are collected separately from measurements now.
+ *
+ * Onboarding asks only for numbers, because a camera prompt cannot be shown in
+ * a side panel and a file picker can. The photo arrives whenever the user first
+ * wants a try-on, which makes durability matter: it previously lived only in
+ * the server process, so a restart between adding a photo and using it lost it
+ * and asked for it again.
+ */
+if (manualId) {
+  // A 1x1 JPEG is enough to prove the round trip; nothing here inspects pixels.
+  const tinyJpeg =
+    'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAP//////////////////////////////' +
+    '////////////////////////////////////////////////2wBDAf//////////////////////////////' +
+    '////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAA' +
+    'AAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEA' +
+    'AAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k=';
+
+  const attached = await req(
+    `/body-profile/${manualId}/portrait`,
+    { method: 'PUT', body: JSON.stringify({ tryOnPortraitDataUrl: tinyJpeg }) },
+    token,
+  );
+  check(
+    'PUT /body-profile/:id/portrait accepts a photo',
+    attached.status === 200,
+    `got ${attached.status}: ${JSON.stringify(attached.body).slice(0, 160)}`,
+  );
+
+  const { data: row } = await admin
+    .from('body_profiles')
+    .select('portrait_path, portrait_content_type, youcam_file_id')
+    .eq('id', manualId)
+    .maybeSingle();
+
+  check('the portrait path reached Postgres', Boolean(row?.portrait_path), row?.portrait_path);
+  check('the content type was stored alongside it', Boolean(row?.portrait_content_type));
+
+  /**
+   * Replacing the photo must invalidate the YouCam file id. That id points at
+   * the previous image, and YouCam would keep rendering garments onto it — a
+   * silently wrong result, which is worse than an obvious failure.
+   */
+  check(
+    'attaching a portrait clears any YouCam file reference',
+    row?.youcam_file_id === null,
+    `youcam_file_id is ${row?.youcam_file_id}`,
+  );
+
+  // The bytes must be readable back — this is the restart path.
+  if (row?.portrait_path) {
+    const { data: file, error } = await admin.storage
+      .from(process.env.SUPABASE_STORAGE_BUCKET ?? 'try-on-results')
+      .download(row.portrait_path);
+    check(
+      'the stored portrait can be read back from storage',
+      Boolean(file) && !error,
+      error?.message,
+    );
+  }
+
+  const rejected = await req(
+    `/body-profile/${manualId}/portrait`,
+    { method: 'PUT', body: JSON.stringify({ tryOnPortraitDataUrl: 'data:text/plain;base64,aGk=' }) },
+    token,
+  );
+  check('a non-image is refused', rejected.status === 400, `got ${rejected.status}`);
+}
+
+// ---------------------------------------------------------------------------
 section('Body profile — the Supabase write path');
 
 const created = await req(

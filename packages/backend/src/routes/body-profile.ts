@@ -9,7 +9,12 @@ import {
   type MigrateBodyProfileResponse,
 } from '@slip/shared';
 import { badRequest, errorResponse } from '../lib/errors.js';
-import { ANONYMOUS_USER_ID, migrateLocalProfile, saveBodyProfile } from '../db/body-profiles.js';
+import {
+  ANONYMOUS_USER_ID,
+  attachPortrait,
+  migrateLocalProfile,
+  saveBodyProfile,
+} from '../db/body-profiles.js';
 import { currentUser, requireAuth } from '../lib/auth.js';
 import { MAX_HEIGHT_CM, MIN_HEIGHT_CM } from '@slip/shared';
 
@@ -136,6 +141,7 @@ bodyProfileRoute.post('/manual', async (c) => {
       poseWorldLandmarks: null,
       measurements,
       source: 'manual',
+      hasPortrait: Boolean(portrait),
       youcamFileId: null,
       youcamFileExpiresAt: null,
       createdAt: new Date().toISOString(),
@@ -153,6 +159,7 @@ bodyProfileRoute.post('/manual', async (c) => {
         poseWorldLandmarks: profile.poseWorldLandmarks,
         measurements: profile.measurements,
         source: profile.source,
+        hasPortrait: profile.hasPortrait,
         youcamFileId: profile.youcamFileId,
         youcamFileExpiresAt: profile.youcamFileExpiresAt,
         createdAt: profile.createdAt,
@@ -166,6 +173,42 @@ bodyProfileRoute.post('/manual', async (c) => {
       return badRequest(c, 'invalid_measurements', e.message);
     }
     return errorResponse(c, 500, 'body_profile_failed', (e as Error).message);
+  }
+});
+
+/**
+ * PUT /body-profile/:id/portrait — add or replace the try-on photo.
+ *
+ * Its own endpoint because the photo arrives later than the measurements now.
+ * Onboarding asks only for numbers — a camera prompt cannot be shown in a side
+ * panel at all, and a file picker can — so the subject photo is supplied
+ * whenever the user actually wants to try something on.
+ */
+bodyProfileRoute.put('/:id/portrait', async (c) => {
+  const parsed = z
+    .object({ tryOnPortraitDataUrl: z.string().max(15_000_000) })
+    .safeParse(await c.req.json().catch(() => null));
+
+  if (!parsed.success) {
+    return badRequest(c, 'invalid_portrait', parsed.error.issues[0]?.message ?? 'Invalid body');
+  }
+
+  const decoded = decodeDataUrl(parsed.data.tryOnPortraitDataUrl);
+  if (!decoded) {
+    return badRequest(c, 'invalid_portrait', 'Expected a base64 data URL.');
+  }
+  if (!decoded.contentType.startsWith('image/')) {
+    return badRequest(c, 'invalid_portrait', `Expected an image, got ${decoded.contentType}.`);
+  }
+
+  try {
+    const profile = await attachPortrait(c.req.param('id'), decoded.bytes, decoded.contentType);
+    if (!profile) {
+      return errorResponse(c, 404, 'unknown_body_profile', 'No such body profile.');
+    }
+    return c.json({ ok: true, hasPortrait: true });
+  } catch (e) {
+    return errorResponse(c, 500, 'portrait_failed', (e as Error).message);
   }
 });
 
@@ -198,6 +241,7 @@ bodyProfileRoute.post('/', async (c) => {
       poseWorldLandmarks,
       measurements,
       source: 'scan',
+      hasPortrait: Boolean(portrait),
       youcamFileId: null,
       youcamFileExpiresAt: null,
       createdAt: new Date().toISOString(),
@@ -215,6 +259,7 @@ bodyProfileRoute.post('/', async (c) => {
         poseWorldLandmarks: profile.poseWorldLandmarks,
         measurements: profile.measurements,
         source: profile.source,
+        hasPortrait: profile.hasPortrait,
         youcamFileId: profile.youcamFileId,
         youcamFileExpiresAt: profile.youcamFileExpiresAt,
         createdAt: profile.createdAt,
