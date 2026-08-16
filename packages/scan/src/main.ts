@@ -1,4 +1,11 @@
-import { MAX_HEIGHT_CM, MIN_HEIGHT_CM, type CreateBodyProfileResponse } from '@slip/shared';
+import {
+  LM,
+  MAX_HEIGHT_CM,
+  MIN_HEIGHT_CM,
+  PoseQualityError,
+  deriveMeasurements,
+  type CreateBodyProfileResponse,
+} from '@slip/shared';
 import { detectPose } from './pose.js';
 
 /**
@@ -181,6 +188,30 @@ async function submit(): Promise<void> {
   }
 }
 
+/**
+ * Turn a quality failure into an instruction.
+ *
+ * "Some body landmarks are not clearly visible" does not tell anyone what to
+ * change. Ankles are far and away the common failure — people stand too close
+ * and crop their own feet — and that has a specific, easy fix worth saying out
+ * loud instead of making them guess at the whole pose.
+ */
+function describePoseFailure(error: PoseQualityError): string {
+  const missing = new Set(error.missingLandmarks);
+  const cut = (a: number, b: number) => missing.has(a) || missing.has(b);
+
+  if (cut(LM.LEFT_ANKLE, LM.RIGHT_ANKLE)) {
+    return 'Your feet are out of frame. Step further back — the scan measures from head to ankle, so both feet need to be visible.';
+  }
+  if (cut(LM.LEFT_HIP, LM.RIGHT_HIP)) {
+    return 'Your hips are hidden. Stand square to the camera with your arms slightly away from your sides.';
+  }
+  if (cut(LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER)) {
+    return 'Your shoulders are not clearly visible. Face the camera straight on and make sure the light is in front of you, not behind.';
+  }
+  return error.message;
+}
+
 function render(): void {
   app.innerHTML = '';
 
@@ -278,10 +309,31 @@ function render(): void {
         const { bitmap, dataUrl } = frame;
 
         if (isFullBody) {
-          // Reject a bad capture here rather than deriving a confidently wrong
-          // measurement from it — the server validates again, but failing at
-          // the camera is where the user can actually do something about it.
-          state.fullBodyPose = await detectPose(bitmap);
+          const pose = await detectPose(bitmap);
+
+          /**
+           * Run the real quality gate here, not just pose detection.
+           *
+           * The comment that used to sit here said the camera step rejected a
+           * bad capture, but `detectPose` only asks whether a person is in the
+           * frame at all. The gate that actually matters — every required
+           * landmark above the visibility threshold, ankles included — lived
+           * only on the server, so a full-body shot with the feet cut off
+           * sailed through, and the user learned about it *after* taking the
+           * portrait, in a message telling them to fix their whole-body
+           * framing while looking at the head-and-shoulders screen.
+           *
+           * Validating here costs one extra derivation and means the failure
+           * arrives while they are still standing where they can fix it. The
+           * server still validates; it remains the authority.
+           */
+          // Unreachable in the normal flow — the height step gates this one —
+          // but the derivation cannot be scaled without it, so say so rather
+          // than assert past it.
+          if (state.heightCm == null) throw new Error('Enter your height before scanning.');
+          deriveMeasurements(pose.worldLandmarks, state.heightCm);
+
+          state.fullBodyPose = pose;
           state.step = 'portrait';
         } else {
           state.portraitDataUrl = dataUrl;
@@ -289,7 +341,8 @@ function render(): void {
           return;
         }
       } catch (e) {
-        state.error = (e as Error).message;
+        state.error =
+          e instanceof PoseQualityError ? describePoseFailure(e) : (e as Error).message;
       } finally {
         state.busy = false;
         render();
