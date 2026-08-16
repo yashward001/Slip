@@ -182,6 +182,94 @@ for (const asset of [
 }
 
 // ---------------------------------------------------------------------------
+section('Manual measurements — the camera-free onboarding path');
+
+/**
+ * The path that exists because the camera one cannot run in a side panel.
+ *
+ * Chrome will not draw a permission prompt over a panel, so getUserMedia never
+ * settles there. Typed measurements need no permission — and for chest, waist
+ * and hip they are better input than the scan, which models those from
+ * landmark widths rather than measuring them.
+ */
+const manual = await req(
+  '/body-profile/manual',
+  {
+    method: 'POST',
+    body: JSON.stringify({ heightCm: 178, chestCm: 96, waistCm: 82, hipCm: 99 }),
+  },
+  token,
+);
+check(
+  'authed POST /body-profile/manual persists',
+  manual.status === 201,
+  `got ${manual.status}: ${JSON.stringify(manual.body).slice(0, 200)}`,
+);
+
+const manualId = manual.body?.profile?.id;
+
+if (manualId) {
+  const { data: row } = await admin
+    .from('body_profiles')
+    .select('*')
+    .eq('id', manualId)
+    .maybeSingle();
+
+  check('stored with source = manual', row?.source === 'manual', row?.source);
+  check(
+    'landmark columns are null, not a fabricated pose',
+    row?.pose_landmarks === null && row?.pose_world_landmarks === null,
+  );
+  // The whole point: what the user taped is what gets stored.
+  check('the typed chest is stored verbatim', row?.measurements?.chestCm === 96);
+  check('the typed waist is stored verbatim', row?.measurements?.waistCm === 82);
+
+  /**
+   * A taped body must not carry the estimated-circumference caveat. That
+   * caveat exists for the scan's ellipse model, and applying it here would
+   * penalise the more accurate input.
+   */
+  const manualFit = await req(
+    '/fit',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        bodyProfileId: manualId,
+        sizeChart: {
+          garmentType: 'top',
+          unit: 'cm',
+          basis: 'body',
+          source: 'adapter',
+          measurements: { M: { chest: 100 } },
+        },
+      }),
+    },
+    token,
+  );
+  const caveats = manualFit.body?.estimates?.[0]?.caveats ?? [];
+  check(
+    'a taped body skips relies_on_estimated_circumference',
+    manualFit.status === 200 && !caveats.includes('relies_on_estimated_circumference'),
+    `status ${manualFit.status}, caveats ${JSON.stringify(caveats)}`,
+  );
+}
+
+// A typo must be refused rather than stored.
+const typo = await req(
+  '/body-profile/manual',
+  {
+    method: 'POST',
+    body: JSON.stringify({ heightCm: 178, chestCm: 96, waistCm: 8, hipCm: 99 }),
+  },
+  token,
+);
+check(
+  'a dropped digit is rejected, not stored',
+  typo.status === 400,
+  `got ${typo.status} for an 8cm waist`,
+);
+
+// ---------------------------------------------------------------------------
 section('Body profile — the Supabase write path');
 
 const created = await req(

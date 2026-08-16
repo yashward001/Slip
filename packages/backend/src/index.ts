@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { assertConfiguration, corsOrigins, env, isProduction } from './env.js';
+import { assertSchemaCurrent } from './db/body-profiles.js';
 import { errorResponse, notFound } from './lib/errors.js';
 import { optionalAuth } from './lib/auth.js';
 import {
@@ -19,6 +20,7 @@ import {
 
 // Fails fast in production if storage is missing; warns loudly in development.
 assertConfiguration();
+await assertSchemaCurrent();
 
 const app = new Hono();
 

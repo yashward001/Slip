@@ -1,3 +1,8 @@
+export {
+  measurementsFromManual,
+  ManualMeasurementError,
+  type ManualMeasurementsInput,
+} from './manual.js';
 export { deriveMeasurements } from './derive.js';
 export { estimateFit, type EstimateFitOptions } from './estimate.js';
 export {

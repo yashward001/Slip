@@ -61,17 +61,31 @@ export interface BodyMeasurements {
  * upper-body portrait, which is uploaded to YouCam once and referenced by
  * `youcamFileId` thereafter. See the README on why these cannot be one photo.
  */
+/** Where a profile's numbers came from. */
+export type BodyProfileSource = 'scan' | 'manual';
+
 export interface BodyProfile {
   id: string;
   userId: string;
   /** The anchor measurement. User-entered, the only ground truth we have. */
   heightCm: number;
-  /** Normalised landmarks. Kept for debugging and re-derivation. */
-  poseLandmarks: PoseLandmarks;
+  /**
+   * Normalised landmarks. Kept for debugging and re-derivation.
+   * Null on a manual profile — there is no pose behind typed measurements.
+   */
+  poseLandmarks: PoseLandmarks | null;
   /** Metric landmarks. What `deriveMeasurements` actually consumes. */
-  poseWorldLandmarks: PoseWorldLandmarks;
-  /** Derived from `poseWorldLandmarks` + `heightCm`. */
+  poseWorldLandmarks: PoseWorldLandmarks | null;
+  /** Derived from `poseWorldLandmarks` + `heightCm`, or typed in directly. */
   measurements: BodyMeasurements;
+  /**
+   * How the measurements were obtained.
+   *
+   * Load-bearing, not bookkeeping: a scan models chest/waist/hip from landmark
+   * widths, so those estimates carry a caveat and a confidence penalty. Typed
+   * measurements are taped and carry neither.
+   */
+  source: BodyProfileSource;
   /**
    * YouCam's id for the user's uploaded try-on portrait. Null until the first
    * try-on. Uploaded files live 30 days, after which this must be re-uploaded.

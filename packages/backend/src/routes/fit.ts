@@ -80,6 +80,15 @@ fitRoute.post('/', async (c) => {
   try {
     // --- Resolve the body -------------------------------------------------
     let measurements: BodyMeasurements;
+    /**
+     * Whether chest/waist/hip were taped rather than modelled from landmarks.
+     *
+     * A scan infers circumferences by treating each cross-section as an
+     * ellipse, which is what `relies_on_estimated_circumference` warns about.
+     * Applying that caveat to typed tape measurements would understate a
+     * verdict built on better data than the scan produces.
+     */
+    let circumferencesAreMeasured = false;
 
     if (bodyProfileId) {
       const profile = await getBodyProfile(bodyProfileId);
@@ -87,6 +96,7 @@ fitRoute.post('/', async (c) => {
         return notFound(c, 'unknown_body_profile', `No body profile ${bodyProfileId}`);
       }
       measurements = profile.measurements;
+      circumferencesAreMeasured = profile.source === 'manual';
     } else {
       // One-shot: the scan page can preview a fit before saving a profile.
       measurements = deriveMeasurements(poseWorldLandmarks!, heightCm!);
@@ -96,7 +106,7 @@ fitRoute.post('/', async (c) => {
     const targetSizes = sizes?.length ? sizes : Object.keys(sizeChart.measurements);
     const estimates = targetSizes
       .filter((size) => sizeChart.measurements[size])
-      .map((size) => estimateFit(measurements, sizeChart, size, { retailerId }));
+      .map((size) => estimateFit(measurements, sizeChart, size, { retailerId, circumferencesAreMeasured }));
 
     // Best = most desirable verdict, tie-broken by confidence.
     const recommended = [...estimates].sort((a, b) => {

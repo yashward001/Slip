@@ -62,6 +62,7 @@ export async function saveBodyProfile(
         height_cm: profile.heightCm,
         pose_landmarks: profile.poseLandmarks,
         pose_world_landmarks: profile.poseWorldLandmarks,
+        source: profile.source,
         measurements: profile.measurements,
         youcam_file_id: profile.youcamFileId,
         youcam_file_expires_at: profile.youcamFileExpiresAt,
@@ -99,6 +100,8 @@ export async function getBodyProfile(id: string): Promise<StoredBodyProfile | nu
     heightCm: Number(data.height_cm),
     poseLandmarks: data.pose_landmarks,
     poseWorldLandmarks: data.pose_world_landmarks,
+    // Rows written before 0005 predate the column and are all scans.
+    source: data.source ?? 'scan',
     measurements: data.measurements,
     youcamFileId: data.youcam_file_id,
     youcamFileExpiresAt: data.youcam_file_expires_at,
@@ -139,6 +142,14 @@ export interface MigrateInput {
   poseLandmarks: BodyProfile['poseLandmarks'];
   poseWorldLandmarks: BodyProfile['poseWorldLandmarks'];
   measurements: BodyProfile['measurements'];
+  /**
+   * Carried through the migration rather than assumed.
+   *
+   * A signed-out manual profile replayed into an account is still manual, and
+   * defaulting to 'scan' here would re-attach the estimated-circumference
+   * caveat to measurements that were taped.
+   */
+  source: BodyProfile['source'];
   tryOnPortraitBytes?: ArrayBuffer;
   tryOnPortraitContentType?: string;
 }
@@ -213,6 +224,7 @@ export async function migrateLocalProfile(
       poseLandmarks: input.poseLandmarks,
       poseWorldLandmarks: input.poseWorldLandmarks,
       measurements: input.measurements,
+      source: input.source,
       youcamFileId: null,
       youcamFileExpiresAt: null,
       createdAt: new Date().toISOString(),
@@ -251,4 +263,35 @@ async function listProfilesForUser(
     id: row.id as string,
     clientProfileId: (row.client_profile_id as string | null) ?? null,
   }));
+}
+
+/**
+ * Verify the schema matches what this build writes.
+ *
+ * Migration 0005 added `body_profiles.source`. Every insert now sets it, so a
+ * database still on 0004 does not degrade — it fails outright, and it fails on
+ * the *scan* path that was working a moment ago, mid-flow, as a 500 with a
+ * Postgres error string.
+ *
+ * That is exactly the shape of failure this project keeps getting bitten by:
+ * knowable at startup, discovered at the worst moment instead. So check it at
+ * startup and say which migration to run.
+ */
+export async function assertSchemaCurrent(): Promise<void> {
+  if (!hasSupabaseCredentials) return;
+
+  const { error } = await getSupabase().from('body_profiles').select('source').limit(1);
+  if (!error) return;
+
+  if (/column .*source.* does not exist/i.test(error.message)) {
+    console.error(
+      '\x1b[31m[schema] FATAL: body_profiles.source is missing.\x1b[0m\n' +
+        '\nApply supabase/migrations/0005_manual_measurements.sql — paste it into the\n' +
+        'Supabase SQL editor, or run `supabase db push`.\n' +
+        '\nWithout it every body profile write fails, including the camera scan.\n',
+    );
+    process.exit(1);
+  }
+
+  console.warn(`\x1b[33m[schema] Could not verify body_profiles: ${error.message}\x1b[0m`);
 }

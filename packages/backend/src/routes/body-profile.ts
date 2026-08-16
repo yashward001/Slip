@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   PoseQualityError,
   deriveMeasurements,
+  measurementsFromManual,
+  ManualMeasurementError,
   type CreateBodyProfileResponse,
   type MigrateBodyProfileResponse,
 } from '@slip/shared';
@@ -29,17 +31,67 @@ const landmarkSchema = z.object({
   visibility: z.number(),
 });
 
+/** ~10MB of base64. The vendor caps files at 10MB anyway. */
+const portraitSchema = z.string().max(15_000_000).optional();
+
 const createSchema = z.object({
   heightCm: z.number().min(MIN_HEIGHT_CM).max(MAX_HEIGHT_CM),
   poseLandmarks: z.array(landmarkSchema).min(33),
   poseWorldLandmarks: z.array(landmarkSchema).min(33),
-  // ~10MB of base64. The vendor caps files at 10MB anyway.
-  tryOnPortraitDataUrl: z.string().max(15_000_000).optional(),
+  tryOnPortraitDataUrl: portraitSchema,
 });
 
-const migrateSchema = createSchema.extend({
-  clientProfileId: z.string().min(1),
+/**
+ * A profile the user typed instead of scanning.
+ *
+ * Needed because Chrome will not show a camera permission prompt over a side
+ * panel, which leaves the extension unable to onboard at all. It is not a
+ * lesser path: the scan models circumferences from landmark widths, while
+ * these are tape measurements, so they skip the approximation caveat rather
+ * than earning a new one.
+ */
+const manualSchema = z.object({
+  heightCm: z.number().min(MIN_HEIGHT_CM).max(MAX_HEIGHT_CM),
+  chestCm: z.number(),
+  waistCm: z.number(),
+  hipCm: z.number(),
+  inseamCm: z.number().optional(),
+  shoulderWidthCm: z.number().optional(),
+  armLengthCm: z.number().optional(),
+  tryOnPortraitDataUrl: portraitSchema,
 });
+
+/**
+ * Replay of a signed-out profile into an account.
+ *
+ * Landmarks are optional because a manual profile has none, and `source` is
+ * carried rather than assumed: replaying a typed profile as a scan would
+ * re-attach the estimated-circumference caveat to taped measurements. The
+ * refinement keeps the invariant the database also enforces — a scan must
+ * bring the landmarks it claims to be derived from.
+ */
+const migrateSchema = createSchema
+  .extend({
+    clientProfileId: z.string().min(1),
+    poseLandmarks: z.array(landmarkSchema).min(33).optional(),
+    poseWorldLandmarks: z.array(landmarkSchema).min(33).optional(),
+    source: z.enum(['scan', 'manual']).default('scan'),
+    // The typed values, not the derived measurements. Re-deriving server-side
+    // keeps range validation here rather than trusting whatever the client
+    // computed.
+    chestCm: z.number().optional(),
+    waistCm: z.number().optional(),
+    hipCm: z.number().optional(),
+    inseamCm: z.number().optional(),
+    shoulderWidthCm: z.number().optional(),
+    armLengthCm: z.number().optional(),
+  })
+  .refine((v) => v.source === 'manual' || (v.poseLandmarks && v.poseWorldLandmarks), {
+    message: 'A scanned profile must include pose landmarks.',
+  })
+  .refine((v) => v.source === 'scan' || (v.chestCm && v.waistCm && v.hipCm), {
+    message: 'A manual profile must include chest, waist and hip.',
+  });
 
 /** Split a `data:image/jpeg;base64,...` URL into bytes and content type. */
 function decodeDataUrl(dataUrl: string): { bytes: ArrayBuffer; contentType: string } | null {
@@ -52,6 +104,70 @@ function decodeDataUrl(dataUrl: string): { bytes: ArrayBuffer; contentType: stri
     contentType: match[1],
   };
 }
+
+/**
+ * POST /body-profile/manual — a profile from typed measurements.
+ *
+ * Separate from POST / rather than a union on one endpoint: the two have
+ * disjoint required fields and completely different validation failures, and
+ * collapsing them would make a bad scan and a mistyped waist indistinguishable
+ * in the error response.
+ */
+bodyProfileRoute.post('/manual', async (c) => {
+  const parsed = manualSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return badRequest(c, 'invalid_measurements', parsed.error.issues[0]?.message ?? 'Invalid body');
+  }
+
+  const { tryOnPortraitDataUrl, ...input } = parsed.data;
+
+  try {
+    const { measurements } = measurementsFromManual(input);
+    const portrait = tryOnPortraitDataUrl ? decodeDataUrl(tryOnPortraitDataUrl) : null;
+    const user = c.get('user');
+
+    const profile = await saveBodyProfile({
+      id: crypto.randomUUID(),
+      userId: user?.id ?? ANONYMOUS_USER_ID,
+      heightCm: input.heightCm,
+      // Null, not an empty array: there is no pose behind these numbers, and a
+      // fabricated one would be re-derived from later as though it were real.
+      poseLandmarks: null,
+      poseWorldLandmarks: null,
+      measurements,
+      source: 'manual',
+      youcamFileId: null,
+      youcamFileExpiresAt: null,
+      createdAt: new Date().toISOString(),
+      ...(portrait
+        ? { tryOnPortraitBytes: portrait.bytes, tryOnPortraitContentType: portrait.contentType }
+        : {}),
+    });
+
+    const body: CreateBodyProfileResponse = {
+      profile: {
+        id: profile.id,
+        userId: profile.userId,
+        heightCm: profile.heightCm,
+        poseLandmarks: profile.poseLandmarks,
+        poseWorldLandmarks: profile.poseWorldLandmarks,
+        measurements: profile.measurements,
+        source: profile.source,
+        youcamFileId: profile.youcamFileId,
+        youcamFileExpiresAt: profile.youcamFileExpiresAt,
+        createdAt: profile.createdAt,
+      },
+      measurements,
+    };
+
+    return c.json(body, 201);
+  } catch (e) {
+    if (e instanceof ManualMeasurementError) {
+      return badRequest(c, 'invalid_measurements', e.message);
+    }
+    return errorResponse(c, 500, 'body_profile_failed', (e as Error).message);
+  }
+});
 
 /** POST /body-profile */
 bodyProfileRoute.post('/', async (c) => {
@@ -81,6 +197,7 @@ bodyProfileRoute.post('/', async (c) => {
       poseLandmarks,
       poseWorldLandmarks,
       measurements,
+      source: 'scan',
       youcamFileId: null,
       youcamFileExpiresAt: null,
       createdAt: new Date().toISOString(),
@@ -97,6 +214,7 @@ bodyProfileRoute.post('/', async (c) => {
         poseLandmarks: profile.poseLandmarks,
         poseWorldLandmarks: profile.poseWorldLandmarks,
         measurements: profile.measurements,
+        source: profile.source,
         youcamFileId: profile.youcamFileId,
         youcamFileExpiresAt: profile.youcamFileExpiresAt,
         createdAt: profile.createdAt,
@@ -131,19 +249,44 @@ bodyProfileRoute.post('/migrate', requireAuth, async (c) => {
   }
 
   const user = currentUser(c);
-  const { clientProfileId, heightCm, poseLandmarks, poseWorldLandmarks, tryOnPortraitDataUrl } =
-    parsed.data;
+  const {
+    clientProfileId,
+    heightCm,
+    poseLandmarks,
+    poseWorldLandmarks,
+    tryOnPortraitDataUrl,
+    source,
+  } = parsed.data;
 
   try {
-    const measurements = deriveMeasurements(poseWorldLandmarks, heightCm);
+    // A manual profile has no pose to derive from; the refinements above
+    // guarantee whichever branch runs has the inputs it needs.
+    const measurements =
+      source === 'manual'
+        ? measurementsFromManual({
+            heightCm,
+            chestCm: parsed.data.chestCm!,
+            waistCm: parsed.data.waistCm!,
+            hipCm: parsed.data.hipCm!,
+            ...(parsed.data.inseamCm !== undefined ? { inseamCm: parsed.data.inseamCm } : {}),
+            ...(parsed.data.shoulderWidthCm !== undefined
+              ? { shoulderWidthCm: parsed.data.shoulderWidthCm }
+              : {}),
+            ...(parsed.data.armLengthCm !== undefined
+              ? { armLengthCm: parsed.data.armLengthCm }
+              : {}),
+          }).measurements
+        : deriveMeasurements(poseWorldLandmarks!, heightCm);
     const portrait = tryOnPortraitDataUrl ? decodeDataUrl(tryOnPortraitDataUrl) : null;
 
     const { profile, created } = await migrateLocalProfile({
       userId: user.id,
       clientProfileId,
       heightCm,
-      poseLandmarks,
-      poseWorldLandmarks,
+      source,
+      // Absent means manual, which stores null rather than a fabricated pose.
+      poseLandmarks: poseLandmarks ?? null,
+      poseWorldLandmarks: poseWorldLandmarks ?? null,
       measurements,
       ...(portrait
         ? { tryOnPortraitBytes: portrait.bytes, tryOnPortraitContentType: portrait.contentType }

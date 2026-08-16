@@ -37,7 +37,7 @@ import { detectPose } from './pose.js';
 
 const API_BASE = new URL('..', location.href).href.replace(/\/$/, '');
 
-type Step = 'height' | 'full-body' | 'portrait' | 'done';
+type Step = 'height' | 'full-body' | 'portrait' | 'manual' | 'done';
 
 interface State {
   step: Step;
@@ -239,6 +239,51 @@ function describePoseFailure(error: PoseQualityError): string {
   return error.message;
 }
 
+/**
+ * Save a profile from typed measurements.
+ *
+ * Deliberately its own endpoint and its own submit: a manual profile has no
+ * pose, and the two paths fail in completely different ways. Sharing one
+ * function would mean one error surface for "your feet were cropped" and
+ * "your waist has a typo in it".
+ */
+async function submitManual(values: Record<string, number | undefined>): Promise<void> {
+  state.busy = true;
+  state.error = null;
+  render();
+
+  try {
+    const response = await fetch(`${API_BASE}/body-profile/manual`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(ACCESS_TOKEN ? { Authorization: `Bearer ${ACCESS_TOKEN}` } : {}),
+      },
+      body: JSON.stringify({
+        ...values,
+        ...(state.portraitDataUrl ? { tryOnPortraitDataUrl: state.portraitDataUrl } : {}),
+      }),
+    });
+
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      throw new Error(body?.error?.message ?? `Server returned ${response.status}`);
+    }
+
+    const result = (await response.json()) as CreateBodyProfileResponse;
+    state.step = 'done';
+    state.error = null;
+    notifyHost(result.profile.id);
+  } catch (e) {
+    state.error = (e as Error).message;
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
 function render(): void {
   /**
    * Any countdown in flight belongs to elements that are about to be thrown
@@ -264,7 +309,13 @@ function render(): void {
       <input id="height" type="number" inputmode="numeric" placeholder="Height in cm"
              min="${MIN_HEIGHT_CM}" max="${MAX_HEIGHT_CM}" />
       <button id="next">Continue</button>
+      <button id="manual" class="link">I'd rather type my measurements</button>
     `;
+    section.querySelector<HTMLButtonElement>('#manual')!.onclick = () => {
+      state.step = 'manual';
+      state.error = null;
+      render();
+    };
     section.querySelector<HTMLButtonElement>('#next')!.onclick = () => {
       const input = section.querySelector<HTMLInputElement>('#height')!;
       const value = Number(input.value);
@@ -425,6 +476,122 @@ function render(): void {
         state.busy = false;
         render();
       }
+    };
+  }
+
+  if (state.step === 'manual') {
+    /**
+     * The camera-free path.
+     *
+     * Chrome will not show a permission prompt over a side panel, so the scan
+     * cannot run there at all. Four numbers from a tape measure need no
+     * permission and work anywhere — and for chest, waist and hip they are
+     * better input than the scan, which infers those from landmark widths.
+     *
+     * Only the three circumferences are required. Shoulder, arm and inseam are
+     * offered because some size charts use them, but most people have not
+     * measured them, and estimating those from height is a far smaller
+     * compromise than turning someone away.
+     */
+    section.innerHTML = `
+      <h1>Your measurements</h1>
+      <p class="muted">Use a tape measure, snug but not tight. Chest, waist and hip are
+      the three that decide most size charts — the rest are optional and get
+      estimated from your height.</p>
+
+      <label for="m-height">Height (cm)</label>
+      <input id="m-height" type="number" inputmode="numeric" placeholder="e.g. 178" />
+
+      <label for="m-chest">Chest (cm)</label>
+      <input id="m-chest" type="number" inputmode="numeric" placeholder="fullest part" />
+
+      <label for="m-waist">Waist (cm)</label>
+      <input id="m-waist" type="number" inputmode="numeric" placeholder="natural waist, above the navel" />
+
+      <label for="m-hip">Hip (cm)</label>
+      <input id="m-hip" type="number" inputmode="numeric" placeholder="fullest part of the seat" />
+
+      <details>
+        <summary>Optional — improves sleeve and trouser fit</summary>
+        <label for="m-inseam">Inseam (cm)</label>
+        <input id="m-inseam" type="number" inputmode="numeric" placeholder="crotch to floor" />
+        <label for="m-shoulder">Shoulder width (cm)</label>
+        <input id="m-shoulder" type="number" inputmode="numeric" placeholder="shoulder point to shoulder point" />
+        <label for="m-arm">Arm length (cm)</label>
+        <input id="m-arm" type="number" inputmode="numeric" placeholder="shoulder to wrist" />
+      </details>
+
+      <label for="m-portrait">Photo for try-on (optional)</label>
+      <p class="muted">Chest up, shoulders and face visible. Needed only for the
+      virtual try-on image — fit advice works without it.</p>
+      <input id="m-portrait" type="file" accept="image/*" />
+
+      <button id="m-save" ${state.busy ? 'disabled' : ''}>
+        ${state.busy ? 'Saving…' : 'Save measurements'}
+      </button>
+      <button id="m-back" class="link">Use the camera instead</button>
+    `;
+
+    section.querySelector<HTMLButtonElement>('#m-back')!.onclick = () => {
+      state.step = 'height';
+      state.error = null;
+      render();
+    };
+
+    /**
+     * A file input needs no permission, unlike getUserMedia — which is the
+     * whole reason this step exists. Read it to the same data URL shape the
+     * camera capture produces so the upload path downstream is identical.
+     */
+    section.querySelector<HTMLInputElement>('#m-portrait')!.onchange = (event) => {
+      const file = (event.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.portraitDataUrl = typeof reader.result === 'string' ? reader.result : null;
+      };
+      reader.onerror = () => {
+        state.error = 'That image could not be read. Try a different file.';
+        render();
+      };
+      reader.readAsDataURL(file);
+    };
+
+    section.querySelector<HTMLButtonElement>('#m-save')!.onclick = () => {
+      const read = (id: string): number | undefined => {
+        const raw = section.querySelector<HTMLInputElement>(id)!.value.trim();
+        if (raw === '') return undefined;
+        const value = Number(raw);
+        return Number.isFinite(value) ? value : NaN;
+      };
+
+      const values = {
+        heightCm: read('#m-height'),
+        chestCm: read('#m-chest'),
+        waistCm: read('#m-waist'),
+        hipCm: read('#m-hip'),
+        inseamCm: read('#m-inseam'),
+        shoulderWidthCm: read('#m-shoulder'),
+        armLengthCm: read('#m-arm'),
+      };
+
+      // Catch blanks and typos here — the server validates ranges, but it
+      // cannot tell "left empty" from "typed nonsense" as clearly as this can.
+      for (const [field, value] of Object.entries(values)) {
+        if (value !== undefined && Number.isNaN(value)) {
+          state.error = `${field.replace(/Cm$/, '')} must be a number.`;
+          render();
+          return;
+        }
+      }
+      if (!values.heightCm || !values.chestCm || !values.waistCm || !values.hipCm) {
+        state.error = 'Height, chest, waist and hip are all needed.';
+        render();
+        return;
+      }
+
+      void submitManual(values);
     };
   }
 

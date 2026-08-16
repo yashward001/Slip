@@ -20,6 +20,16 @@ import { isRange, maxOf, midpointOf, minOf } from '../extract/measurement.js';
 export interface EstimateFitOptions {
   /** `RetailerAdapter.id`, enabling per-brand ease overrides. */
   retailerId?: string;
+  /**
+   * True when chest/waist/hip were taped rather than derived from a photo.
+   *
+   * The scan does not measure circumferences, it models them — landmark widths
+   * treated as ellipses with an assumed depth ratio — which is what
+   * `relies_on_estimated_circumference` warns about. A typed-in tape
+   * measurement has no such approximation, so the caveat and its confidence
+   * penalty would be simply wrong to apply here.
+   */
+  circumferencesAreMeasured?: boolean;
 }
 
 /** Which body measurement each chart dimension is compared against. */
@@ -218,7 +228,7 @@ export function estimateFit(
     caveats.push('garment_type_unknown');
   }
 
-  if (leansOnApproximation) {
+  if (leansOnApproximation && !options.circumferencesAreMeasured) {
     confidence *= CIRCUMFERENCE_CONFIDENCE_PENALTY;
     caveats.push('relies_on_estimated_circumference');
   }
