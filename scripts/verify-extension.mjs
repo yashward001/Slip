@@ -208,6 +208,69 @@ if (bridge) {
 }
 
 // ---------------------------------------------------------------------------
+section('Exactly one React in the side panel');
+
+/**
+ * The check that would have caught the black side panel.
+ *
+ * The panel rendered as an empty void, and the only clue was
+ * `Cannot read properties of null (reading 'useCallback')` from inside
+ * zustand. Two copies of React were bundled: `.npmrc` sets
+ * `node-linker=hoisted` for Expo's Metro, react-native's React claimed the one
+ * root slot, and zustand nested a copy of its own. Hooks dispatch through
+ * module-level mutable state, so the copy zustand called had a null dispatcher.
+ *
+ * Both copies were the same version. The duplication is about module identity,
+ * not version skew — which is also why react-dom's own version guard stayed
+ * quiet, since it compares itself only against the React it imported.
+ */
+const panelChunk = readdirSync(join(DIST, 'assets')).find((f) => f.startsWith('index.html-'));
+const panelSource = panelChunk ? readFileSync(join(DIST, 'assets', panelChunk), 'utf8') : '';
+
+/**
+ * Rollup writes the resolved path of every included module. Two copies of
+ * React means two distinct paths ending in the same module.
+ */
+const regions = [...panelSource.matchAll(/\/\/#region (\S+)/g)].map((m) => m[1]);
+
+check(
+  'module boundary markers are present (this check can see them)',
+  regions.length > 0,
+  'no //#region markers — minify may now be on, so the copy count below is blind',
+);
+
+for (const pkg of ['react', 'react-dom']) {
+  const copies = [
+    ...new Set(regions.filter((p) => new RegExp(`(^|/)${pkg}/cjs/${pkg}\\.[^/]+\\.js$`).test(p))),
+  ];
+  check(
+    `one copy of ${pkg}`,
+    copies.length === 1,
+    copies.length === 0
+      ? `not found in the panel bundle`
+      : `${copies.length} copies bundled: ${copies.join(', ')}`,
+  );
+}
+
+/**
+ * A weaker supplementary signal, kept only because it survives minification.
+ *
+ * It catches duplicates that differ in *version*, which is the easier case —
+ * it did NOT catch the bug above, where both copies were 19.2.8. The region
+ * markers are the real check; this is a backstop for the day someone turns
+ * minification on and those markers disappear, at which point the marker
+ * presence check fails loudly rather than passing blind.
+ */
+const versions = [
+  ...new Set([...panelSource.matchAll(/exports\.version = "(\d+\.\d+\.\d+)"/g)].map((m) => m[1])),
+];
+check(
+  'a single React version is stamped into the bundle',
+  versions.length <= 1,
+  `${versions.length} versions found: ${versions.join(', ')}`,
+);
+
+// ---------------------------------------------------------------------------
 section('Toolbar click can actually open the panel');
 
 /**
