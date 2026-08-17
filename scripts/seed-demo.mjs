@@ -162,3 +162,76 @@ if (error) throw new Error(`Could not seed cart: ${error.message}`);
 console.log(`\nSeeded ${DEMO_ITEMS.length} cart items across 3 retailers.`);
 console.log(`\n  Email:    ${DEMO_EMAIL}`);
 console.log(`  Password: ${DEMO_PASSWORD}\n`);
+
+// ---------------------------------------------------------------------------
+// Body profile + try-on photo, so a judge can render immediately.
+//
+// Without this, the first thing a judge must do is upload a photograph of
+// themselves — a big ask from a stranger with a scoring sheet. The demo
+// account instead arrives wearing a stock model as its mannequin: sign in,
+// open a product, press "Try it on". Measurements are typed-in (source
+// 'manual'), sized to the model in the photo, so fit verdicts are coherent
+// with the try-on renders.
+// ---------------------------------------------------------------------------
+
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { measurementsFromManual } from '../packages/shared/dist/fit/manual.js';
+
+const BUCKET = process.env.SUPABASE_STORAGE_BUCKET || 'try-on-results';
+const PORTRAIT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'assets/demo-portrait.jpg');
+
+/** Roughly the model in the photo: tall and slim. */
+const DEMO_BODY = { heightCm: 185, chestCm: 94, waistCm: 78, hipCm: 94 };
+
+async function ensureBodyProfile() {
+  // Newest-profile-wins is the read rule, so one good row is enough. Reuse it
+  // rather than appending a new profile on every seed run.
+  const { data: existing } = await admin
+    .from('body_profiles')
+    .select('id, portrait_path')
+    .eq('user_id', userId)
+    .eq('source', 'manual')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const profileId = existing?.id ?? crypto.randomUUID();
+  const portraitPath = `${userId}/portrait-${profileId}.jpg`;
+
+  // Upsert the photo every run: a stable path means re-seeding repairs a
+  // deleted or corrupted object instead of erroring on it.
+  const bytes = await readFile(PORTRAIT_FILE);
+  const { error: uploadError } = await admin.storage
+    .from(BUCKET)
+    .upload(portraitPath, bytes, { contentType: 'image/jpeg', upsert: true });
+  if (uploadError) throw new Error(`Could not upload demo portrait: ${uploadError.message}`);
+
+  const { measurements } = measurementsFromManual(DEMO_BODY);
+
+  const { error: rowError } = await admin.from('body_profiles').upsert({
+    id: profileId,
+    user_id: userId,
+    height_cm: DEMO_BODY.heightCm,
+    // Manual profiles carry no pose — there is no photo-derived skeleton to
+    // fabricate, and the schema's CHECK enforces exactly that.
+    pose_landmarks: null,
+    pose_world_landmarks: null,
+    source: 'manual',
+    measurements,
+    portrait_path: portraitPath,
+    portrait_content_type: 'image/jpeg',
+    // Any previous YouCam file id referenced a different photo.
+    youcam_file_id: null,
+    youcam_file_expires_at: null,
+  });
+  if (rowError) throw new Error(`Could not seed body profile: ${rowError.message}`);
+
+  console.log(
+    `${existing ? 'Refreshed' : 'Created'} demo body profile ${profileId} with portrait.`,
+  );
+}
+
+await ensureBodyProfile();
+console.log('The demo account can try on immediately — no photo upload needed.');
