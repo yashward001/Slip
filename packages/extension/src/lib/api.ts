@@ -1,5 +1,7 @@
 import type {
   MyBodyProfileResponse,
+  OutfitRunResponse,
+  StartOutfitRequest,
   TryOnError,
   AddCartItemRequest,
   AddCartItemResponse,
@@ -129,6 +131,18 @@ export const api = {
     }),
 
   startTryOn: (body: VtoRequest) => post<VtoResponse>('/vto', body),
+
+  /**
+   * Try several garments on at once, chained by the backend.
+   *
+   * Answers 202 with an id: each garment is a separate render, so a full
+   * outfit outlives any sensible request timeout.
+   */
+  startOutfit: (body: StartOutfitRequest, token: AccessToken) =>
+    post<OutfitRunResponse>('/vto/outfit', body, token),
+
+  getOutfit: (outfitId: string, token: AccessToken) =>
+    request<OutfitRunResponse>(`/vto/outfit/${outfitId}`, undefined, token),
   getTryOn: (taskId: string) => request<VtoStatusResponse>(`/vto/${taskId}`),
 
   estimateFit: (body: FitRequest) => post<FitResponse>('/fit', body),

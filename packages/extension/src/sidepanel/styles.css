@@ -247,3 +247,37 @@ input {
   background: transparent;
   color: inherit;
 }
+
+/* Outfit builder ---------------------------------------------------------- */
+
+.pick {
+  margin-top: 4px;
+  accent-color: currentColor;
+}
+
+.outfit {
+  padding: 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  gap: 10px;
+}
+
+.outfit h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.outfit-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+.outfit-steps .step-pending {
+  opacity: 0.5;
+}
+
+.outfit-steps .step-failed {
+  color: #c0392b;
+}

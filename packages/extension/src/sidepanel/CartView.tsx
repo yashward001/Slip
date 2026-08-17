@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { CartListResponse } from '@slip/shared';
+import { garmentCategoryFor, type CartListResponse, type OutfitRunResponse } from '@slip/shared';
 import { api } from '../lib/api.js';
 
 /**
@@ -13,6 +13,26 @@ export function CartView({ accessToken }: { accessToken: string }) {
   const [cart, setCart] = useState<CartListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  /**
+   * Cross-retailer try-on.
+   *
+   * The cart is the only place that holds garments from different shops at
+   * once, which makes it the only place an outfit can be assembled — a shirt
+   * from one store under a blazer from another. YouCam renders one garment per
+   * task, so the backend chains them; this just picks what goes in.
+   */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [outfit, setOutfit] = useState<OutfitRunResponse | null>(null);
+  const [outfitError, setOutfitError] = useState<string | null>(null);
+
+  const toggle = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   /** Re-read after a mutation. Shows the spinner; the mount path does not. */
   const load = useCallback(async () => {
@@ -51,6 +71,46 @@ export function CartView({ accessToken }: { accessToken: string }) {
     };
   }, [accessToken]);
 
+  async function tryOnTogether() {
+    const bodyProfileId = (await chrome.storage.local.get('bodyProfileId'))['bodyProfileId'];
+    if (typeof bodyProfileId !== 'string') {
+      setOutfitError('Add your measurements first.');
+      return;
+    }
+
+    const items = (cart?.items ?? [])
+      .filter((item) => selected.has(item.id))
+      .map((item) => ({
+        id: item.id,
+        garmentImageUrl: item.product.imageUrls[0] ?? '',
+        garmentCategory: garmentCategoryFor(
+          item.product.sizeChart?.garmentType ?? 'unknown',
+          Boolean(item.product.sizeChart),
+        ),
+        productUrl: item.product.productUrl,
+        label: item.product.title,
+      }));
+
+    setOutfitError(null);
+    setOutfit(null);
+
+    try {
+      const started = await api.startOutfit({ bodyProfileId, items }, accessToken);
+
+      // Each garment is a separate render, so this is tens of seconds, not one.
+      let state = started;
+      while (state.status === 'processing') {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        state = await api.getOutfit(started.outfitId, accessToken);
+        setOutfit(state);
+      }
+      setOutfit(state);
+      if (state.error) setOutfitError(state.error.userMessage);
+    } catch (e) {
+      setOutfitError((e as Error).message);
+    }
+  }
+
   async function remove(id: string) {
     try {
       await api.deleteCartItem(id, accessToken);
@@ -87,6 +147,63 @@ export function CartView({ accessToken }: { accessToken: string }) {
         {cart.retailerCount === 1 ? 'store' : 'stores'}
       </h3>
 
+      {/*
+        The cross-shop try-on. Sits above the groups because it acts on a
+        selection spanning all of them.
+      */}
+      {selected.size > 0 && (
+        <section className="outfit">
+          <h4>
+            Try on {selected.size} {selected.size === 1 ? 'item' : 'items'} together
+          </h4>
+          <p className="muted">
+            Each garment is rendered in turn and layered onto the last, so this takes a few seconds
+            per item.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void tryOnTogether()}
+            disabled={outfit?.status === 'processing'}
+          >
+            {outfit?.status === 'processing'
+              ? `Rendering ${outfit.completed + 1} of ${outfit.steps.length}…`
+              : 'Try these on together'}
+          </button>
+
+          <button type="button" className="link" onClick={() => setSelected(new Set())}>
+            Clear selection
+          </button>
+
+          {/*
+            The order is shown because it is not the order they were picked —
+            it is the order they are worn, which is what the chain renders.
+          */}
+          {outfit && (
+            <ol className="outfit-steps">
+              {outfit.steps.map((step) => (
+                <li key={step.id} className={`step-${step.status}`}>
+                  {step.label}
+                  {step.status === 'running' && ' — rendering…'}
+                  {step.status === 'succeeded' && ' ✓'}
+                  {step.status === 'failed' && ' — failed'}
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {outfit?.result && (
+            <img className="tryon" src={outfit.result.url} alt="Everything worn together" />
+          )}
+
+          {/*
+            A partial image is worth showing: the garments before the failure
+            were rendered and paid for.
+          */}
+          {outfitError && <p className="error">{outfitError}</p>}
+        </section>
+      )}
+
       {cart.groups.map((group) => (
         <div key={group.retailer} className="retailer-group">
           <h4>
@@ -102,6 +219,18 @@ export function CartView({ accessToken }: { accessToken: string }) {
           <ul className="cart-items">
             {group.items.map((item) => (
               <li key={item.id}>
+                {/*
+                  Selection lives on the item itself: the point of the cart is
+                  that it spans shops, so an outfit is assembled by ticking
+                  across groups rather than within one.
+                */}
+                <input
+                  type="checkbox"
+                  className="pick"
+                  checked={selected.has(item.id)}
+                  onChange={() => toggle(item.id)}
+                  aria-label={`Include ${item.product.title} in the outfit`}
+                />
                 {item.tryOnImageUrl && (
                   <img className="cart-thumb" src={item.tryOnImageUrl} alt="" />
                 )}

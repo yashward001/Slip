@@ -10,6 +10,8 @@ import { badRequest, describeValidationFailure, errorResponse, notFound } from '
 import { getBodyProfile, portraitBytes, saveYouCamFileRef } from '../db/body-profiles.js';
 import { isFileRefValid, createTryOnTask, uploadPersonImage } from '../services/youcam.js';
 import { GarmentImageError, fetchableGarmentUrl } from '../services/garment-image.js';
+import { getOutfitRun, startOutfitRun } from '../services/outfit-runner.js';
+import { MAX_OUTFIT_ITEMS, planOutfit } from '@slip/shared';
 import { YouCamError, toTryOnError } from '../services/youcam-errors.js';
 import { persistTryOnResult } from '../services/storage.js';
 import { getTask, putTask, resolver, updateTask } from '../services/tasks.js';
@@ -177,6 +179,96 @@ vtoRoute.post('/', async (c) => {
  * whether that succeeded: `'persisted'` is safe to save, `'ephemeral'` is
  * preview-only and the cart will refuse it.
  */
+/**
+ * POST /vto/outfit — try several garments on at once.
+ *
+ * YouCam renders one garment per task, so this chains them: the portrait takes
+ * the first, its result becomes the subject for the second, and so on. Each
+ * link costs a credit, which is why the whole selection is validated before
+ * any of it runs.
+ *
+ * Returns immediately with an id to poll. A four-garment chain outlives any
+ * reasonable request timeout.
+ */
+const outfitSchema = z.object({
+  bodyProfileId: z.string(),
+  items: z
+    .array(
+      z.object({
+        id: z.string(),
+        garmentImageUrl: z.string().url(),
+        garmentCategory: z.enum(GARMENT_CATEGORIES),
+        productUrl: z.string().url().optional(),
+        label: z.string().optional(),
+      }),
+    )
+    .min(1)
+    .max(MAX_OUTFIT_ITEMS),
+});
+
+vtoRoute.post('/outfit', async (c) => {
+  const parsed = outfitSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return badRequest(c, 'invalid_outfit', describeValidationFailure(parsed.error));
+  }
+
+  const { bodyProfileId, items } = parsed.data;
+
+  // Reject an unwearable combination before spending anything on it.
+  const plan = planOutfit(items);
+  if (!plan.ok) return badRequest(c, 'invalid_outfit', plan.reason);
+
+  const profile = await getBodyProfile(bodyProfileId);
+  if (!profile) {
+    return notFound(c, 'unknown_body_profile', `No body profile ${bodyProfileId}`);
+  }
+
+  // The subject for the first link. Reuses the stored file id when it is still
+  // valid, exactly as the single-garment path does.
+  let personFileId = profile.youcamFileId;
+  if (!isFileRefValid(profile.youcamFileId, profile.youcamFileExpiresAt)) {
+    const bytes = await portraitBytes(profile);
+    if (!bytes) {
+      return errorResponse(
+        c,
+        409,
+        'no_body_profile',
+        'Add a photo of yourself before running a try-on.',
+      );
+    }
+    const ref = await uploadPersonImage(bytes, profile.tryOnPortraitContentType ?? 'image/jpg');
+    await saveYouCamFileRef(profile.id, ref);
+    personFileId = ref.fileId;
+  }
+
+  const outfitId = crypto.randomUUID();
+  const run = startOutfitRun({
+    outfitId,
+    userId: profile.userId,
+    personFileId: personFileId!,
+    items: plan.ordered,
+  });
+
+  return c.json({ outfitId, status: run.status, steps: run.steps, completed: 0 }, 202);
+});
+
+/** GET /vto/outfit/:outfitId — progress and, eventually, the image. */
+vtoRoute.get('/outfit/:outfitId', (c) => {
+  const run = getOutfitRun(c.req.param('outfitId'));
+  if (!run) {
+    return notFound(c, 'unknown_outfit', 'That outfit run is not in flight on this instance.');
+  }
+
+  return c.json({
+    outfitId: run.outfitId,
+    status: run.status,
+    steps: run.steps,
+    completed: run.completed,
+    result: run.result,
+    error: run.error,
+  });
+});
+
 vtoRoute.get('/:taskId', async (c) => {
   const taskId = c.req.param('taskId');
   const record = getTask(taskId);

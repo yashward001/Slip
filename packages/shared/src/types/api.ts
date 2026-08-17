@@ -240,3 +240,39 @@ export interface MyBodyProfileResponse {
     createdAt: string;
   } | null;
 }
+
+/** One garment's place in a chained multi-garment try-on. */
+export interface OutfitStepStatus {
+  id: string;
+  label: string;
+  category: string;
+  status: 'pending' | 'running' | 'succeeded' | 'failed';
+}
+
+/**
+ * Progress of a multi-garment try-on.
+ *
+ * `result` can be present alongside a failure: if the third garment fails, the
+ * first two were rendered and paid for, and that image is worth keeping rather
+ * than discarding along with the credits it cost.
+ */
+export interface OutfitRunResponse {
+  outfitId: string;
+  status: 'processing' | 'succeeded' | 'failed';
+  steps: OutfitStepStatus[];
+  /** How many garments made it on, so the UI can say "2 of 3". */
+  completed: number;
+  result?: TryOnResult | null;
+  error?: TryOnError | null;
+}
+
+export interface StartOutfitRequest {
+  bodyProfileId: string;
+  items: Array<{
+    id: string;
+    garmentImageUrl: string;
+    garmentCategory: GarmentCategory;
+    productUrl?: string;
+    label?: string;
+  }>;
+}

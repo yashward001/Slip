@@ -431,6 +431,67 @@ section('Garment image — re-hosted so YouCam can fetch it');
 }
 
 // ---------------------------------------------------------------------------
+section('Outfit try-on — validation before any credit is spent');
+
+/**
+ * Multi-garment try-on is a chain: each garment is its own render, on the
+ * previous result. Every link costs a credit, so an unwearable combination has
+ * to be refused *before* the first one — which is what these check. The chain
+ * itself is not run here; it would spend real credits on every verify.
+ */
+{
+  const outfit = (items) =>
+    req('/vto/outfit', {
+      method: 'POST',
+      body: JSON.stringify({ bodyProfileId: profileId ?? 'x', items }),
+    }, token);
+
+  const garment = (id, garmentCategory) => ({
+    id,
+    garmentCategory,
+    garmentImageUrl: `https://example.test/${id}.jpg`,
+  });
+
+  const twoTops = await outfit([garment('tee', 'upper_body'), garment('shirt', 'upper_body')]);
+  check(
+    'two tops are refused before any render',
+    twoTops.status === 400,
+    `got ${twoTops.status}: ${JSON.stringify(twoTops.body).slice(0, 120)}`,
+  );
+
+  const withFullBody = await outfit([garment('dress', 'full_body'), garment('coat', 'outerwear')]);
+  check('a full outfit cannot be combined', withFullBody.status === 400, `got ${withFullBody.status}`);
+
+  const uncategorised = await outfit([garment('mystery', 'auto'), garment('jeans', 'lower_body')]);
+  check('an uncategorised garment is refused', uncategorised.status === 400, `got ${uncategorised.status}`);
+
+  const tooMany = await outfit([
+    garment('a', 'lower_body'),
+    garment('b', 'upper_body'),
+    garment('c', 'outerwear'),
+    garment('d', 'shoes'),
+    garment('e', 'upper_body'),
+  ]);
+  check('more than the cap is refused', tooMany.status === 400, `got ${tooMany.status}`);
+
+  const unknownProfile = await req('/vto/outfit', {
+    method: 'POST',
+    body: JSON.stringify({
+      bodyProfileId: '00000000-0000-0000-0000-000000000000',
+      items: [garment('tee', 'upper_body')],
+    }),
+  }, token);
+  check(
+    'an unknown body profile 404s rather than starting a chain',
+    unknownProfile.status === 404,
+    `got ${unknownProfile.status}`,
+  );
+
+  const missingRun = await req('/vto/outfit/00000000-0000-0000-0000-000000000000', undefined, token);
+  check('polling an unknown run 404s', missingRun.status === 404, `got ${missingRun.status}`);
+}
+
+// ---------------------------------------------------------------------------
 section('CORS preflight — every method the panel actually uses');
 
 /**
