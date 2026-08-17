@@ -1,0 +1,166 @@
+/**
+ * Slip — design tokens. The single source both surfaces draw from.
+ *
+ * ## The idea
+ *
+ * Warm bakery-counter palette (cream, espresso, raspberry, butter, sage) with
+ * disciplined type and generous radii. Soft where it can be, precise where it
+ * says numbers. One theme, executed once, well.
+ *
+ * ## Type
+ *
+ * Fraunces for display — a soft, high-contrast serif whose optical axis gives
+ * big sizes a warm, editorial voice without trying to be a fashion logo.
+ * Outfit for UI — geometric, friendly, unfussy at 13–15px. Both are bundled
+ * variable fonts (~35KB total); MV3's CSP would fight a CDN and lose.
+ *
+ * ## Rules
+ *
+ * - Components never hardcode a colour, radius, duration, or shadow.
+ * - Verdicts use the verdict scale, never the brand colour. The CTA being
+ *   raspberry and "does not fit" being rust is deliberate: buying intent and
+ *   fit judgement must not share a hue.
+ * - Motion: two speeds and one reveal. Anything animating longer than
+ *   --motion-reveal had better be the try-on wait.
+ */
+
+@font-face {
+  font-family: 'Fraunces';
+  src: url('./fonts/Fraunces.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Outfit';
+  src: url('./fonts/Outfit.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+:root {
+  /* ----- colour: ground ------------------------------------------------- */
+  --paper: #faf5ee; /* app background — warm cream, never pure white */
+  --surface: #ffffff; /* cards */
+  --surface-tint: #f6ede2; /* recessed wells, image placeholders */
+  --ink: #2e2118; /* text — warm espresso, never #000 */
+  --ink-soft: #6e5e52; /* secondary text */
+  --ink-faint: #a5978a; /* tertiary, disabled */
+  --line: #e9ddd0; /* hairlines */
+
+  /* ----- colour: brand -------------------------------------------------- */
+  --berry: #ce4770; /* primary actions */
+  --berry-deep: #b23a5f; /* hover / active */
+  --berry-tint: #f9e3eb; /* selected chips, soft fills */
+  --butter: #f6c445; /* the success beat, small highlights */
+  --butter-tint: #fdf3d7;
+
+  /* ----- colour: verdict scale ------------------------------------------ */
+  /* Ordered like FIT_VERDICTS: the dial goes off → near → good → near → off */
+  --verdict-good: #6f9b5d;
+  --verdict-good-tint: #ecf3e6;
+  --verdict-near: #c98a2e; /* snug, loose */
+  --verdict-near-tint: #faf0de;
+  --verdict-off: #bc4b33; /* too_small, too_large */
+  --verdict-off-tint: #f9e6e0;
+
+  /* ----- colour: retailer accents --------------------------------------- */
+  /* The cart's "different stores" is carried by colour-coded bags. */
+  --store-zara: #3b2f27;
+  --store-hm: #cc4b3c;
+  --store-shein: #7a4a8f;
+  --store-generic: #8a7a6b;
+
+  /* ----- type ----------------------------------------------------------- */
+  --font-display: 'Fraunces', 'Iowan Old Style', georgia, serif;
+  --font-ui: 'Outfit', system-ui, -apple-system, sans-serif;
+
+  --text-xs: 11px;
+  --text-sm: 12.5px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 19px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-hero: 44px;
+
+  /* ----- space (4px base) ----------------------------------------------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-14: 56px;
+
+  /* ----- radii ----------------------------------------------------------- */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  /* ----- elevation (ink-tinted, warm) ------------------------------------ */
+  --e-1: 0 1px 2px rgba(46, 33, 24, 0.06), 0 2px 8px rgba(46, 33, 24, 0.06);
+  --e-2: 0 2px 6px rgba(46, 33, 24, 0.07), 0 10px 24px rgba(46, 33, 24, 0.1);
+  --e-3: 0 4px 10px rgba(46, 33, 24, 0.08), 0 24px 48px rgba(46, 33, 24, 0.16);
+
+  /* ----- motion ----------------------------------------------------------- */
+  --motion-quick: 150ms; /* hover, press, small toggles */
+  --motion-standard: 280ms; /* panels, list changes */
+  --motion-reveal: 650ms; /* the try-on reveal, and nothing longer */
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* the playful pop */
+
+  /* ----- surfaces --------------------------------------------------------- */
+  --panel-pad: var(--sp-4); /* the side panel is ~380px; padding is precious */
+  --page-max: 560px; /* the full-page column */
+}
+
+/* ----- base -------------------------------------------------------------- */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+/* Cute is not an excuse for invisible focus. */
+:focus-visible {
+  outline: 2px solid var(--berry);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+::selection {
+  background: var(--berry-tint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

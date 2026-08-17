@@ -38,3 +38,4 @@ packages/scan/public/models/*.task
 
 # Scan bundle published into the backend at build time
 packages/backend/public/
+design-preview*.png

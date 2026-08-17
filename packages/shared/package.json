@@ -21,7 +21,8 @@
     "./adapters": {
       "types": "./dist/adapters/index.d.ts",
       "default": "./dist/adapters/index.js"
-    }
+    },
+    "./design/*": "./design/*"
   },
   "files": [
     "dist"

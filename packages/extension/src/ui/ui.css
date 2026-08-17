@@ -1,0 +1,375 @@
+/**
+ * Slip UI components. Everything here spends tokens; nothing mints its own.
+ *
+ * Two hero pieces live in this file:
+ *   .stage / .polaroid — the try-on wait and reveal
+ *   .bag / .cart-masthead — the cross-store cart
+ */
+
+/* ==========================================================================
+   The try-on stage
+   ========================================================================== */
+
+.stage {
+  position: relative;
+  background: var(--surface-tint);
+  border-radius: var(--r-lg);
+  padding: var(--sp-6) var(--sp-4) var(--sp-5);
+  overflow: hidden;
+  text-align: center;
+}
+
+/* The clothes rail: a hairline the hanger hangs from. */
+.stage-rail {
+  position: relative;
+  padding-top: var(--sp-2);
+}
+
+.stage-rail::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--sp-4) auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+/* The hanger: hook + card, swaying from its hook point. */
+.stage-hanger {
+  display: inline-block;
+  transform-origin: 50% -6px;
+  animation: sway 2.9s var(--ease-out) infinite alternate;
+}
+
+.stage-hanger::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 0 auto -3px;
+  border: 2.5px solid var(--ink-faint);
+  border-radius: 50%;
+  /* Open the circle at the bottom so it reads as a hook over the rail. */
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+  transform: rotate(-45deg);
+}
+
+.stage-hanger--still {
+  animation: none;
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-4.5deg);
+  }
+  to {
+    transform: rotate(4.5deg);
+  }
+}
+
+.stage-garment {
+  display: block;
+  width: 132px;
+  height: 164px;
+  object-fit: cover;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--e-2);
+}
+
+.stage-garment--blank {
+  background: linear-gradient(160deg, var(--surface) 0%, var(--berry-tint) 100%);
+}
+
+/* A soft light sweep across the whole stage — progress without a spinner. */
+.stage-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 60%
+  );
+  background-size: 260% 100%;
+  animation: shimmer 2.2s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -140% 0;
+  }
+}
+
+.stage-patter {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  animation: patter-in var(--motion-standard) var(--ease-out);
+}
+
+@keyframes patter-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.stage--error {
+  background: var(--verdict-off-tint);
+}
+
+.stage-error-copy {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+/* ==========================================================================
+   The polaroid — the result, designed to be screenshotted
+   ========================================================================== */
+
+.polaroid {
+  margin: 0 auto;
+  max-width: 300px;
+  background: var(--surface);
+  border-radius: var(--r-md);
+  /* Classic print proportions: thin sides, deep chin for the caption. */
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  box-shadow: var(--e-3);
+  animation: settle var(--motion-reveal) var(--ease-spring) both;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: rotate(0.5deg) translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-1.2deg);
+  }
+}
+
+.polaroid-window {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface-tint);
+}
+
+.polaroid-before,
+.polaroid-after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The claim, played: the composite wipes up over the flat product shot. */
+.polaroid-after {
+  animation: curtain var(--motion-reveal) var(--ease-out) both;
+  animation-delay: 180ms;
+}
+
+@keyframes curtain {
+  from {
+    clip-path: inset(100% 0 0 0);
+    transform: scale(1.04);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: scale(1);
+  }
+}
+
+.polaroid-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--sp-2) var(--sp-1) 0;
+}
+
+.polaroid-caption-main {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+
+.polaroid-caption-store {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+
+/* ==========================================================================
+   The cart — one place, visibly many stores
+   ========================================================================== */
+
+.cart-masthead {
+  text-align: center;
+  padding: var(--sp-2) 0 var(--sp-4);
+}
+
+.cart-dots {
+  display: inline-flex;
+  margin-bottom: var(--sp-2);
+}
+
+.cart-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid var(--paper);
+  margin-left: -6px;
+}
+
+.cart-dot:first-child {
+  margin-left: 0;
+}
+
+.cart-title {
+  font-size: var(--text-xl);
+}
+
+.cart-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+/* ----- the bag ----------------------------------------------------------- */
+
+.bag {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--e-1);
+  overflow: hidden;
+}
+
+.bag + .bag {
+  margin-top: var(--sp-4);
+}
+
+/* The folded top of a paper bag, in the store's accent. */
+.bag-fold {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  background: var(--bag-accent, var(--store-generic));
+  color: var(--paper);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+}
+
+/* The die-cut handle, punched through the fold. */
+.bag-handle {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 7px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.bag-monogram {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--bag-accent, var(--store-generic));
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-base);
+}
+
+.bag-name {
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+.bag-meta {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  opacity: 0.85;
+}
+
+.bag-body {
+  padding: var(--sp-2) var(--sp-4) var(--sp-4);
+}
+
+/* ----- an item row inside a bag ------------------------------------------ */
+
+.bag-item {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-3) 0;
+}
+
+.bag-item + .bag-item {
+  border-top: 1px solid var(--line);
+}
+
+.bag-thumb {
+  width: 52px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: var(--r-sm);
+  background: var(--surface-tint);
+  flex-shrink: 0;
+}
+
+.bag-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.bag-item-title {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bag-item-title:hover {
+  color: var(--berry);
+}
+
+.bag-item-meta {
+  margin: 2px 0 0;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.size-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--berry-tint);
+  color: var(--berry-deep);
+  font-weight: 600;
+  font-size: var(--text-xs);
+}

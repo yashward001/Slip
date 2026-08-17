@@ -61,6 +61,17 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        /**
+         * The design gallery: every component in every state, fixture data
+         * only. Ships in dist (it weighs a few KB) so it can be opened as an
+         * extension page or served statically for screenshots — but it is not
+         * referenced by the manifest and never loads in normal use.
+         */
+        design: resolve(import.meta.dirname, 'src/design/index.html'),
+      },
+    },
     // Extension review is easier to reason about with readable output, and the
     // bundle is small enough that minification buys us little.
     minify: false,
