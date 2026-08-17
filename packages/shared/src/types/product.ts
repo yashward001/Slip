@@ -99,6 +99,15 @@ export interface Product {
    * offers only flat product photography. See `resolveGarmentReference`.
    */
   modelWornImageUrl: string | null;
+  /**
+   * The height of the model in the product photos, when the page states it.
+   *
+   * Retailers print "Model height: 189 cm" precisely because a garment's drape
+   * depends on who is wearing it — comparing it against the user's own height
+   * turns the product photo into a calibrated reference instead of an
+   * aspiration. Null when the page does not say.
+   */
+  modelHeightCm: number | null;
   /** Ranked image candidates for the selected colourway. */
   imageCandidates: ImageCandidate[];
 

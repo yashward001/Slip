@@ -60,6 +60,7 @@ const productSchema = z.object({
   currency: z.string().nullable(),
   imageUrls: z.array(z.string()),
   modelWornImageUrl: z.string().nullable(),
+  modelHeightCm: z.number().nullable().optional().default(null),
   imageCandidates: z.array(z.unknown()).default([]),
   colorways: z.array(z.unknown()).default([]),
   selectedColor: z.string().nullable().default(null),

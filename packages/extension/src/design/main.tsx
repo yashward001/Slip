@@ -121,6 +121,10 @@ function Gallery() {
             <p className="note" style={{ marginTop: 12 }}>
               ★ 48 looks like your size
             </p>
+            <p className="note note--model" style={{ marginTop: 12 }}>
+              Shown on a 189cm model — you&apos;re 2cm shorter, so expect it to sit a touch longer
+              on you.
+            </p>
           </div>
         </div>
       </Section>

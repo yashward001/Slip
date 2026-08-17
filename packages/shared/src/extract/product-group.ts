@@ -13,6 +13,7 @@ import {
 import { bestModelWornImage, rankImages } from './images.js';
 import { articleIdOf, colorIdOf, colorwayKeyOf } from './article.js';
 import { guessGarmentType, sizeChartFromNumericSizes } from './sizes.js';
+import { extractModelHeightCm } from './model-height.js';
 
 /**
  * Turn a schema.org ProductGroup into Slip's `Product`.
@@ -177,6 +178,8 @@ export function productFromProductGroup(
 
     availableSizes: selected.availableSizes,
     sizeChart,
+    // JSON-LD never states it; the document pass below fills it in.
+    modelHeightCm: null,
   };
 }
 
@@ -191,7 +194,12 @@ export function productFromProductGroup(
 export function extractProductFromDocument(doc: Document, options: ExtractOptions): Product | null {
   const group = findProductGroup(parseJsonLdBlocks(doc));
   if (!group) return null;
-  return productFromProductGroup(group, options);
+  const product = productFromProductGroup(group, options);
+  if (!product) return null;
+
+  // The model's height lives in page prose ("Model height: 189 cm"), not in
+  // the structured data — so it is read from the document, where we have one.
+  return { ...product, modelHeightCm: extractModelHeightCm(doc.body?.textContent ?? '') };
 }
 
 /**

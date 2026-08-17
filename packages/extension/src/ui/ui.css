@@ -1027,3 +1027,17 @@
   color: var(--verdict-good);
   font-weight: 600;
 }
+
+/* The model-height reference line: informational, butter-warm. */
+.note--model {
+  background: var(--butter-tint);
+  border-radius: var(--r-md);
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--ink);
+}
+
+.share-row {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-4);
+}

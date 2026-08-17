@@ -282,12 +282,14 @@ describe('lower-body guard', () => {
   const flatOnly = {
     imageUrls: ['https://cdn.example/packshot.jpg'],
     modelWornImageUrl: null,
+    modelHeightCm: null,
     imageCandidates: rankImages(['https://cdn.example/packshot.jpg']),
   };
 
   const modelShot = {
     imageUrls: ['https://cdn.example/model-front.jpg'],
     modelWornImageUrl: 'https://cdn.example/model-front.jpg',
+    modelHeightCm: null,
     imageCandidates: rankImages(['https://cdn.example/model-front.jpg']),
   };
 

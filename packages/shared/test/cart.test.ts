@@ -24,6 +24,7 @@ function item(id: string, retailer: string, price: number | null, addedAt: strin
     selectedColorwayKey: null,
     imageUrls: [],
     modelWornImageUrl: null,
+    modelHeightCm: null,
     imageCandidates: [],
     availableSizes: ['M'],
     sizeChart: null,

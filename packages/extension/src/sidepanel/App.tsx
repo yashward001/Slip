@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   garmentCategoryFor,
   isPersisted,
@@ -52,6 +52,23 @@ function HangerArt() {
       </svg>
     </span>
   );
+}
+
+/**
+ * One honest sentence comparing the product photo's model to the user.
+ *
+ * Within a few cm the photo simply is the answer; beyond that, say which way
+ * the garment will move and stop — no invented centimetres of hem.
+ */
+function modelHeightCopy(modelCm: number, userCm: number): string {
+  const diff = Math.round(userCm - modelCm);
+  if (Math.abs(diff) <= 3) {
+    return `Shown on a ${modelCm}cm model — about your height, so it'll fall as pictured.`;
+  }
+  if (diff < 0) {
+    return `Shown on a ${modelCm}cm model — you're ${Math.abs(diff)}cm shorter, so expect it to sit a touch longer on you.`;
+  }
+  return `Shown on a ${modelCm}cm model — you're ${diff}cm taller, so expect it to sit a touch shorter on you.`;
 }
 
 /**
@@ -126,6 +143,8 @@ export function App() {
 
   /** The save beat: true for the brief butter flash before the cart opens. */
   const [justSaved, setJustSaved] = useState(false);
+  /** "Copy link" flips to "Copied" for a beat. */
+  const [copied, setCopied] = useState(false);
 
   // Restore the body profile — onboarding is once per user, not per session.
   useEffect(() => {
@@ -234,7 +253,7 @@ export function App() {
     });
   }, []);
 
-  async function handleEstimateFit() {
+  const handleEstimateFit = useCallback(async () => {
     if (!sizeChart || !bodyProfileId) return;
     try {
       const adapterId = useSlipStore.getState().adapterId;
@@ -247,7 +266,24 @@ export function App() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }
+  }, [sizeChart, bodyProfileId, setFitEstimates, setError]);
+
+  /**
+   * Zero-click sizing: run the estimate the moment chart and profile exist.
+   *
+   * The fit engine is our own math — no vendor call, no credit — so making a
+   * user ask for it was pure friction. Open a product page and your size is
+   * already starred. The ref stops a failed estimate from being retried in a
+   * loop: one attempt per product, and the button stays as the manual retry.
+   */
+  const autoFitAttempted = useRef<string | null>(null);
+  useEffect(() => {
+    const key = product?.id ?? null;
+    if (!key || !sizeChart || !bodyProfileId) return;
+    if (fitEstimates.length > 0 || autoFitAttempted.current === key) return;
+    autoFitAttempted.current = key;
+    void handleEstimateFit();
+  }, [product?.id, sizeChart, bodyProfileId, fitEstimates.length, handleEstimateFit]);
 
   async function handleTryOn() {
     if (!product || !bodyProfileId) return;
@@ -524,6 +560,17 @@ export function App() {
               ★ {recommendedSize} looks like your size
             </p>
           )}
+          {/*
+            The page's own photo, turned into a calibrated reference. Retailers
+            print the model's height because drape depends on the wearer;
+            comparing it against the user's height is the one sentence no size
+            chart can say.
+          */}
+          {product.modelHeightCm !== null && account && (
+            <p className="note note--model" style={{ marginTop: 12 }}>
+              {modelHeightCopy(product.modelHeightCm, account.heightCm)}
+            </p>
+          )}
         </div>
       </section>
 
@@ -638,6 +685,35 @@ export function App() {
           >
             {tryOnStatus === 'done' ? 'Try again' : 'Try it on'}
           </button>
+        )}
+
+        {/*
+          The polaroid is the thing people want to send to someone — "should I
+          buy this?" is a two-person decision. Only a persisted URL is offered:
+          sharing an ephemeral one hands a friend a link that dies in two hours.
+        */}
+        {tryOnStatus === 'done' && tryOnResult && isPersisted(tryOnResult) && (
+          <div className="share-row">
+            <button
+              type="button"
+              className="btn--ghost"
+              onClick={() => {
+                void navigator.clipboard.writeText(tryOnResult.url).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1600);
+                });
+              }}
+            >
+              {copied ? 'Copied ✓' : 'Copy link'}
+            </button>
+            <button
+              type="button"
+              className="btn--ghost"
+              onClick={() => void chrome.tabs.create({ url: tryOnResult.url })}
+            >
+              Open full size
+            </button>
+          </div>
         )}
 
         {tryOnResult && !isPersisted(tryOnResult) && (

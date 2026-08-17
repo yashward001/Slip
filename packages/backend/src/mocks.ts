@@ -25,6 +25,7 @@ export const MOCK_PRODUCT: Product = {
   currency: 'USD',
   imageUrls: MOCK_IMAGES,
   modelWornImageUrl: 'https://static.example.com/mock/shirt-on-model.jpg',
+  modelHeightCm: null,
   imageCandidates: rankImages(MOCK_IMAGES),
   colorways: [
     {

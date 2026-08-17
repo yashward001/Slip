@@ -1,3 +1,4 @@
+export { extractModelHeightCm } from './model-height.js';
 export {
   parseJsonLdBlocks,
   findProductGroup,
