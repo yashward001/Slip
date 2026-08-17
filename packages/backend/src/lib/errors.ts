@@ -27,3 +27,24 @@ export function notFound(c: Context, code: string, message: string) {
 export function notImplemented(c: Context, code: string, message: string) {
   return errorResponse(c, 501, code, message);
 }
+
+/**
+ * Turn a Zod failure into something that names what went wrong and where.
+ *
+ * The default message is the schema's point of view: "Invalid option: expected
+ * one of adapter|llm-fallback|user-provided". That reached a user's side panel
+ * verbatim. It says nothing about which field failed, nothing about what
+ * arrived, and nothing about what they could do — and here the schema was the
+ * thing that was wrong, so its expectations were actively misleading.
+ *
+ * Including the path costs nothing and turns it into a lead.
+ */
+export function describeValidationFailure(error: {
+  issues: Array<{ path: PropertyKey[]; message: string }>;
+}): string {
+  const issue = error.issues[0];
+  if (!issue) return 'Invalid request body.';
+
+  const path = issue.path.map(String).filter(Boolean).join('.');
+  return path ? `${path}: ${issue.message}` : issue.message;
+}

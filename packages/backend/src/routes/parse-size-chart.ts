@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ParseSizeChartResponse } from '@slip/shared';
-import { badRequest, errorResponse } from '../lib/errors.js';
+import { badRequest, describeValidationFailure, errorResponse } from '../lib/errors.js';
 import { parseSizeChartFromHtml } from '../services/llm.js';
 
 /**
@@ -38,7 +38,7 @@ parseSizeChartRoute.post('/', async (c) => {
     return badRequest(
       c,
       'invalid_parse_request',
-      parsed.error.issues[0]?.message ?? 'Invalid body',
+      describeValidationFailure(parsed.error),
     );
   }
 

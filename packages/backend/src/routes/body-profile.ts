@@ -8,7 +8,7 @@ import {
   type CreateBodyProfileResponse,
   type MigrateBodyProfileResponse,
 } from '@slip/shared';
-import { badRequest, errorResponse } from '../lib/errors.js';
+import { badRequest, describeValidationFailure, errorResponse } from '../lib/errors.js';
 import {
   ANONYMOUS_USER_ID,
   attachPortrait,
@@ -123,7 +123,7 @@ function decodeDataUrl(dataUrl: string): { bytes: ArrayBuffer; contentType: stri
 bodyProfileRoute.post('/manual', async (c) => {
   const parsed = manualSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_measurements', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_measurements', describeValidationFailure(parsed.error));
   }
 
   const { tryOnPortraitDataUrl, ...input } = parsed.data;
@@ -231,7 +231,7 @@ bodyProfileRoute.put('/:id/portrait', async (c) => {
     .safeParse(await c.req.json().catch(() => null));
 
   if (!parsed.success) {
-    return badRequest(c, 'invalid_portrait', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_portrait', describeValidationFailure(parsed.error));
   }
 
   const decoded = decodeDataUrl(parsed.data.tryOnPortraitDataUrl);
@@ -257,7 +257,7 @@ bodyProfileRoute.put('/:id/portrait', async (c) => {
 bodyProfileRoute.post('/', async (c) => {
   const parsed = createSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_body_profile', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_body_profile', describeValidationFailure(parsed.error));
   }
 
   const { heightCm, poseLandmarks, poseWorldLandmarks, tryOnPortraitDataUrl } = parsed.data;
@@ -331,7 +331,7 @@ bodyProfileRoute.post('/', async (c) => {
 bodyProfileRoute.post('/migrate', requireAuth, async (c) => {
   const parsed = migrateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_migration', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_migration', describeValidationFailure(parsed.error));
   }
 
   const user = currentUser(c);

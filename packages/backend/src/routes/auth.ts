@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { createClient } from '@supabase/supabase-js';
-import { badRequest, errorResponse } from '../lib/errors.js';
+import { badRequest, describeValidationFailure, errorResponse } from '../lib/errors.js';
 import { env, hasSupabaseCredentials } from '../env.js';
 
 /**
@@ -60,7 +60,7 @@ authRoute.post('/sign-up', async (c) => {
 
   const parsed = signUpSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_credentials', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_credentials', describeValidationFailure(parsed.error));
   }
 
   const { email, password } = parsed.data;
@@ -125,7 +125,7 @@ authRoute.post('/sign-in', async (c) => {
 
   const parsed = signUpSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_credentials', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_credentials', describeValidationFailure(parsed.error));
   }
 
   const { data, error } = await anonClient().auth.signInWithPassword(parsed.data);

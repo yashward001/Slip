@@ -108,11 +108,41 @@ export interface Product {
   sizeChart: SizeChart | null;
 }
 
+/**
+ * The vocabularies below are `const` arrays with the types derived from them,
+ * rather than bare unions.
+ *
+ * A bare union can only be re-typed by hand at every runtime boundary, and the
+ * backend's Zod schemas are exactly that boundary. `source` drifted: the union
+ * grew a fourth member, the /fit schema kept listing three, and every size
+ * chart built from size labels was rejected with "Invalid option: expected one
+ * of adapter|llm-fallback|user-provided" — a message that names the schema and
+ * says nothing about which value arrived or where it came from.
+ *
+ * Exporting the arrays lets the schemas be built from them, so adding a member
+ * cannot leave a validator behind.
+ */
+
 /** Garment category. Drives which measurements matter to the fit engine. */
-export type GarmentType = 'top' | 'bottom' | 'dress' | 'outerwear' | 'unknown';
+export const GARMENT_TYPES = ['top', 'bottom', 'dress', 'outerwear', 'unknown'] as const;
+export type GarmentType = (typeof GARMENT_TYPES)[number];
 
 /** Unit the retailer publishes its size chart in. */
-export type MeasurementUnit = 'cm' | 'in';
+export const MEASUREMENT_UNITS = ['cm', 'in'] as const;
+export type MeasurementUnit = (typeof MEASUREMENT_UNITS)[number];
+
+/** How confidently we know whether a chart measures bodies or flat garments. */
+export const SIZE_CHART_BASES = ['body', 'garment', 'unknown'] as const;
+export type SizeChartBasis = (typeof SIZE_CHART_BASES)[number];
+
+/** Where a size chart came from. Feeds the confidence penalty and caveats. */
+export const SIZE_CHART_SOURCES = [
+  'adapter',
+  'llm-fallback',
+  'user-provided',
+  'derived-from-size-label',
+] as const;
+export type SizeChartSource = (typeof SIZE_CHART_SOURCES)[number];
 
 /**
  * An inclusive interval, in centimetres.
@@ -169,9 +199,9 @@ export interface SizeChart {
    * Never infer this from the numbers. Zara states it structurally — see the
    * adapter — and adapters that cannot determine it must emit 'unknown'.
    */
-  basis: 'body' | 'garment' | 'unknown';
+  basis: SizeChartBasis;
   /** How we obtained this chart — useful for debugging bad estimates. */
-  source: 'adapter' | 'llm-fallback' | 'user-provided' | 'derived-from-size-label';
+  source: SizeChartSource;
   /** Retailer slug the chart came from, for per-brand ease overrides. */
   retailerId?: string;
 }

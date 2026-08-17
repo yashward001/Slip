@@ -6,7 +6,7 @@ import {
   resolveGarmentReference,
   type VtoResponse,
 } from '@slip/shared';
-import { badRequest, errorResponse, notFound } from '../lib/errors.js';
+import { badRequest, describeValidationFailure, errorResponse, notFound } from '../lib/errors.js';
 import { getBodyProfile, portraitBytes, saveYouCamFileRef } from '../db/body-profiles.js';
 import { isFileRefValid, createTryOnTask, uploadPersonImage } from '../services/youcam.js';
 import { YouCamError, toTryOnError } from '../services/youcam-errors.js';
@@ -35,7 +35,7 @@ const vtoRequestSchema = z.object({
 vtoRoute.post('/', async (c) => {
   const parsed = vtoRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_vto_request', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_vto_request', describeValidationFailure(parsed.error));
   }
 
   const { bodyProfileId, garmentImageUrl, modelWornImageUrl, garmentCategory } = parsed.data;

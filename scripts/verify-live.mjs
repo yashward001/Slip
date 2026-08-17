@@ -371,6 +371,57 @@ if (manualId) {
 }
 
 // ---------------------------------------------------------------------------
+section('CORS preflight — every method the panel actually uses');
+
+/**
+ * The check that would have caught the dead photo upload.
+ *
+ * Node's fetch does not enforce CORS, so every request in this file succeeds
+ * regardless of what the server allows. `allowMethods` was missing PUT and
+ * PATCH; adding a try-on photo and changing a cart size both failed in the
+ * panel with "Failed to fetch" — a browser's answer to a rejected preflight,
+ * carrying no detail — while passing every check here.
+ *
+ * So ask the way a browser asks: an OPTIONS preflight from an extension
+ * origin, and read what comes back.
+ */
+const EXTENSION_ORIGIN = 'chrome-extension://poamggbhmnajbgkpfpbgjomkaoigagdm';
+
+for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+  const res = await fetch(`${BASE}/body-profile/me`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: EXTENSION_ORIGIN,
+      'Access-Control-Request-Method': method,
+      'Access-Control-Request-Headers': 'content-type,authorization',
+    },
+  });
+
+  const allowed = (res.headers.get('access-control-allow-methods') ?? '')
+    .split(',')
+    .map((m) => m.trim().toUpperCase());
+
+  check(
+    `${method} survives preflight from the extension origin`,
+    res.ok && allowed.includes(method),
+    `HTTP ${res.status}, allows: ${allowed.join(' ') || '(none)'}`,
+  );
+}
+
+check(
+  'the Authorization header is allowed through preflight',
+  await fetch(`${BASE}/cart`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: EXTENSION_ORIGIN,
+      'Access-Control-Request-Method': 'GET',
+      'Access-Control-Request-Headers': 'authorization',
+    },
+  }).then((r) => (r.headers.get('access-control-allow-headers') ?? '').toLowerCase().includes('authorization')),
+  'every authed call from the panel would fail',
+);
+
+// ---------------------------------------------------------------------------
 section('Sign-up — the onboarding page issues a real account');
 
 /**

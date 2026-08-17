@@ -37,7 +37,16 @@ app.use(
       if (!isProduction && origin?.startsWith('chrome-extension://')) return origin;
       return corsOrigins.includes(origin) ? origin : null;
     },
-    allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    /**
+     * Every method the clients actually use.
+     *
+     * PUT and PATCH were missing, and a browser answers a failed preflight
+     * with "Failed to fetch" and no detail — so adding a try-on photo (PUT)
+     * and changing a cart item's size (PATCH) both died in the panel while
+     * passing every server-side check, because Node's fetch does not enforce
+     * CORS. The gap was invisible to everything except a real browser.
+     */
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
   }),
 );

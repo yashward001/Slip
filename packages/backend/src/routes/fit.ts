@@ -1,6 +1,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  GARMENT_TYPES,
+  MEASUREMENT_UNITS,
+  SIZE_CHART_BASES,
+  SIZE_CHART_SOURCES,
   FIT_VERDICTS,
   PoseQualityError,
   deriveMeasurements,
@@ -8,7 +12,7 @@ import {
   type BodyMeasurements,
   type FitResponse,
 } from '@slip/shared';
-import { badRequest, errorResponse, notFound } from '../lib/errors.js';
+import { badRequest, describeValidationFailure, errorResponse, notFound } from '../lib/errors.js';
 import { getBodyProfile } from '../db/body-profiles.js';
 
 /**
@@ -38,11 +42,19 @@ const sizeMeasurementsSchema = z.object({
   sleeve: z.number().optional(),
 });
 
+/**
+ * Built from the shared vocabularies, not re-typed here.
+ *
+ * Hand-copying them is how `source` came to list three of its four members:
+ * every chart derived from size labels was rejected at this boundary with a
+ * message naming the schema's expectations and not the value that arrived.
+ * Importing the arrays makes that drift impossible.
+ */
 const sizeChartSchema = z.object({
-  garmentType: z.enum(['top', 'bottom', 'dress', 'outerwear', 'unknown']),
-  unit: z.enum(['cm', 'in']),
-  basis: z.enum(['body', 'garment', 'unknown']),
-  source: z.enum(['adapter', 'llm-fallback', 'user-provided']),
+  garmentType: z.enum(GARMENT_TYPES),
+  unit: z.enum(MEASUREMENT_UNITS),
+  basis: z.enum(SIZE_CHART_BASES),
+  source: z.enum(SIZE_CHART_SOURCES),
   measurements: z.record(z.string(), sizeMeasurementsSchema),
 });
 
@@ -72,7 +84,7 @@ const VERDICT_PREFERENCE: Record<string, number> = {
 fitRoute.post('/', async (c) => {
   const parsed = fitRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_fit_request', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_fit_request', describeValidationFailure(parsed.error));
   }
 
   const { bodyProfileId, poseWorldLandmarks, heightCm, sizeChart, sizes, retailerId } = parsed.data;

@@ -1,3 +1,11 @@
+export {
+  GARMENT_TYPES,
+  MEASUREMENT_UNITS,
+  SIZE_CHART_BASES,
+  SIZE_CHART_SOURCES,
+  type SizeChartBasis,
+  type SizeChartSource,
+} from './product.js';
 export type {
   Product,
   Colorway,

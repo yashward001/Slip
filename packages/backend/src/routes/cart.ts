@@ -8,7 +8,7 @@ import {
   type DeleteCartItemResponse,
   type UpdateCartItemResponse,
 } from '@slip/shared';
-import { badRequest, errorResponse, notFound } from '../lib/errors.js';
+import { badRequest, describeValidationFailure, errorResponse, notFound } from '../lib/errors.js';
 import { currentUser, requireAuth } from '../lib/auth.js';
 import { toTryOnError } from '../services/youcam-errors.js';
 import { isConfigured as storageConfigured } from '../services/storage.js';
@@ -128,7 +128,7 @@ cartRoute.post('/', async (c) => {
 
   const parsed = addItemSchema.safeParse(raw);
   if (!parsed.success) {
-    return badRequest(c, 'invalid_cart_item', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_cart_item', describeValidationFailure(parsed.error));
   }
 
   // Saving an image we cannot host is exactly the corruption this guards.
@@ -160,7 +160,7 @@ cartRoute.patch('/:id', async (c) => {
 
   const parsed = updateItemSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(c, 'invalid_cart_update', parsed.error.issues[0]?.message ?? 'Invalid body');
+    return badRequest(c, 'invalid_cart_update', describeValidationFailure(parsed.error));
   }
 
   try {
