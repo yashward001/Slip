@@ -100,9 +100,36 @@ async function download(
         ...(refererUrl ? { Referer: refererUrl } : {}),
       },
       redirect: 'follow',
+      /**
+       * Generous, because the *first* connection is the slow one.
+       *
+       * Measured against Zara's CDN from a developer machine: the cold TLS
+       * handshake to Akamai took ~6s, and every request after it took under
+       * 300ms on the pooled connection. undici's 10s default was close enough
+       * to that to lose the race, which is how a try-on failed with nothing
+       * but "fetch failed" while curl fetched the same URL instantly.
+       */
+      signal: AbortSignal.timeout(20_000),
     });
   } catch (e) {
-    throw new GarmentImageError(`Could not reach the product image: ${(e as Error).message}`);
+    /**
+     * undici reports every transport failure as the bare string "fetch
+     * failed" and puts the actual reason on `cause` — ENOTFOUND, a TLS error,
+     * a connect timeout. Without it the message says only that something went
+     * wrong somewhere, which is what sent this particular bug in circles.
+     *
+     * The host is named too: knowing whether we failed to reach the retailer's
+     * CDN or somewhere else entirely is the first question worth answering.
+     */
+    const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+    const detail = cause?.code ?? cause?.message ?? (e as Error).message;
+    let host = sourceUrl;
+    try {
+      host = new URL(sourceUrl).host;
+    } catch {
+      // Keep the raw value: a URL we cannot even parse is itself the finding.
+    }
+    throw new GarmentImageError(`Could not reach ${host}: ${detail}`);
   }
 
   if (!response.ok) {
@@ -155,17 +182,36 @@ export async function fetchableGarmentUrl(
   let usedUrl = sourceUrl;
 
   for (const candidate of [sourceUrl, ...alternates]) {
-    try {
-      downloaded = await download(candidate, refererUrl);
-      usedUrl = candidate;
-      if (candidate !== sourceUrl) {
-        console.warn(`[slip/garment] ${sourceUrl} was unusable; fell back to ${candidate}`);
+    /**
+     * Two attempts per URL, and only for transport failures.
+     *
+     * The cold connection to a CDN is the expensive one; a second attempt
+     * runs on the pool the first one warmed and returns in milliseconds. A
+     * refusal, by contrast, is a decision — repeating it just wastes the
+     * user's time, so anything with a status code moves straight on to the
+     * next image.
+     */
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        downloaded = await download(candidate, refererUrl);
+        usedUrl = candidate;
+        if (candidate !== sourceUrl) {
+          console.warn(`[slip/garment] ${sourceUrl} was unusable; fell back to ${candidate}`);
+        }
+        break;
+      } catch (e) {
+        lastError = e instanceof GarmentImageError ? e : new GarmentImageError((e as Error).message);
+        const transport = lastError.status === undefined;
+
+        console.warn(
+          `[slip/garment] attempt ${attempt} for ${candidate} failed: ${lastError.message}`,
+        );
+
+        // A status means the retailer answered. Trying again changes nothing.
+        if (!transport || attempt === 2) break;
       }
-      break;
-    } catch (e) {
-      lastError = e instanceof GarmentImageError ? e : new GarmentImageError((e as Error).message);
-      console.warn(`[slip/garment] could not fetch ${candidate}: ${lastError.message}`);
     }
+    if (downloaded) break;
   }
 
   if (!downloaded) throw lastError ?? new GarmentImageError('No product image could be fetched.');
