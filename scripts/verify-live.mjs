@@ -295,6 +295,44 @@ check(
   `got ${typo.status} for an 8cm waist`,
 );
 
+/**
+ * The check for a silent data loss.
+ *
+ * `optionalAuth` used to treat an unverifiable token as anonymous, and an
+ * anonymous body profile is held in memory and never written to Postgres. An
+ * expired session therefore meant a user typed their measurements, got a 201
+ * and an id to store, and lost everything on the next restart — with no
+ * failure anywhere they could see.
+ *
+ * This surfaced as seven unrelated-looking check failures in a run where the
+ * session had lapsed: the writes "succeeded" and the rows were simply not
+ * there.
+ */
+const staleSession = await req(
+  '/body-profile/manual',
+  {
+    method: 'POST',
+    body: JSON.stringify({ heightCm: 178, chestCm: 96, waistCm: 82, hipCm: 99 }),
+  },
+  'not-a-real-token',
+);
+check(
+  'an expired session is rejected, not silently downgraded to anonymous',
+  staleSession.status === 401,
+  `got ${staleSession.status} — a 201 here means the profile went to memory and will vanish`,
+);
+
+// No token at all is still fine: signed-out onboarding is a supported path.
+const signedOut = await req('/body-profile/manual', {
+  method: 'POST',
+  body: JSON.stringify({ heightCm: 178, chestCm: 96, waistCm: 82, hipCm: 99 }),
+});
+check(
+  'no token still works, because signed-out use is deliberate',
+  signedOut.status === 201,
+  `got ${signedOut.status}`,
+);
+
 // ---------------------------------------------------------------------------
 section('Try-on portrait — added after measurements, and durable');
 
@@ -443,7 +481,8 @@ section('Outfit try-on — validation before any credit is spent');
   const outfit = (items) =>
     req('/vto/outfit', {
       method: 'POST',
-      body: JSON.stringify({ bodyProfileId: profileId ?? 'x', items }),
+      // Rejected before any profile lookup, so the id is irrelevant here.
+      body: JSON.stringify({ bodyProfileId: '11111111-1111-1111-1111-111111111111', items }),
     }, token);
 
   const garment = (id, garmentCategory) => ({
