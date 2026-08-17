@@ -9,6 +9,7 @@ import {
 import { badRequest, describeValidationFailure, errorResponse, notFound } from '../lib/errors.js';
 import { getBodyProfile, portraitBytes, saveYouCamFileRef } from '../db/body-profiles.js';
 import { isFileRefValid, createTryOnTask, uploadPersonImage } from '../services/youcam.js';
+import { GarmentImageError, fetchableGarmentUrl } from '../services/garment-image.js';
 import { YouCamError, toTryOnError } from '../services/youcam-errors.js';
 import { persistTryOnResult } from '../services/storage.js';
 import { getTask, putTask, resolver, updateTask } from '../services/tasks.js';
@@ -26,6 +27,8 @@ export const vtoRoute = new Hono();
 const vtoRequestSchema = z.object({
   bodyProfileId: z.string().min(1),
   garmentImageUrl: z.string().url(),
+  /** The page the user is on. Sent as Referer when we fetch the image. */
+  productUrl: z.string().url().optional(),
   modelWornImageUrl: z.string().url().nullable().optional(),
   garmentCategory: z.enum(GARMENT_CATEGORIES),
   retailerId: z.string().optional(),
@@ -38,7 +41,8 @@ vtoRoute.post('/', async (c) => {
     return badRequest(c, 'invalid_vto_request', describeValidationFailure(parsed.error));
   }
 
-  const { bodyProfileId, garmentImageUrl, modelWornImageUrl, garmentCategory } = parsed.data;
+  const { bodyProfileId, garmentImageUrl, modelWornImageUrl, garmentCategory, productUrl } =
+    parsed.data;
 
   // --- Pick the reference image BEFORE spending anything -----------------
   // Lower-body try-on needs a worn outfit, not a flat product shot. Catching
@@ -110,9 +114,33 @@ vtoRoute.post('/', async (c) => {
       fileId = ref.fileId;
     }
 
+    /**
+     * Hand YouCam a URL on our own bucket, not the retailer's CDN.
+     *
+     * YouCam fetches `ref_file_url` server-side, and retailers block exactly
+     * that: Zara answers 403 to anything without a browser User-Agent, so
+     * every try-on there failed with `error_download_image` — a failure caused
+     * by a request the user never made and could not influence.
+     */
+    let garmentUrl: string;
+    try {
+      garmentUrl = await fetchableGarmentUrl(reference.url, productUrl);
+    } catch (e) {
+      if (e instanceof GarmentImageError) {
+        const body: VtoResponse = {
+          taskId: '',
+          status: 'failed',
+          result: null,
+          error: toTryOnError('error_download_image', e.message),
+        };
+        return c.json(body, 422);
+      }
+      throw e;
+    }
+
     const taskId = await createTryOnTask({
       personFileId: fileId!,
-      garmentImageUrl: reference.url,
+      garmentImageUrl: garmentUrl,
       garmentCategory,
     });
 

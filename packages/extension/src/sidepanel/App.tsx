@@ -5,6 +5,7 @@ import {
   resolveGarmentReference,
   type FitCaveat,
   type MyBodyProfileResponse,
+  type TryOnError,
 } from '@slip/shared';
 import { onMessage, sendToTab } from '../lib/messages.js';
 import { SCAN_URL, api } from '../lib/api.js';
@@ -231,6 +232,8 @@ export function App() {
         garmentImageUrl: product.imageUrls[0] ?? '',
         modelWornImageUrl: product.modelWornImageUrl,
         garmentCategory: category,
+        // Lets the backend send a truthful Referer when it fetches the image.
+        ...(product.productUrl ? { productUrl: product.productUrl } : {}),
       });
 
       let state = started;
@@ -246,7 +249,17 @@ export function App() {
         setTryOn('error');
       }
     } catch (e) {
-      setError((e as Error).message);
+      /**
+       * Prefer the structured error. A 422 from /vto carries a TryOnError with
+       * a message written for a person; falling through to `Error.message`
+       * showed the diagnostic one instead — a bare error code in the panel.
+       */
+      const apiError = e as { tryOnError?: TryOnError; message: string };
+      if (apiError.tryOnError) {
+        setTryOnError(apiError.tryOnError);
+      } else {
+        setError(apiError.message);
+      }
       setTryOn('error');
     }
   }

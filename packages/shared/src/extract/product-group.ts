@@ -146,13 +146,15 @@ export function productFromProductGroup(
   const title = group.name?.trim() ?? '';
   const url = canonicalUrl(options.productUrl);
 
-  // Numeric sizing (`32/32`) states body measurements directly, so it beats
-  // any chart we would otherwise have to scrape. Adapters may still attach a
-  // real chart afterwards; see the tier-2 note in the adapter interface.
-  const sizeChart = sizeChartFromNumericSizes(selected.availableSizes);
-  if (sizeChart && title) {
-    sizeChart.garmentType = guessGarmentType(title) === 'bottom' ? 'bottom' : sizeChart.garmentType;
-  }
+  /**
+   * Numeric sizing (`32/32`) states body measurements directly, so it beats any
+   * chart we would otherwise have to scrape. Adapters may still attach a real
+   * chart afterwards; see the tier-2 note in the adapter interface.
+   *
+   * The garment type gates it rather than merely labelling it: a bare number
+   * means waist-in-inches on trousers and something else entirely on a jacket.
+   */
+  const sizeChart = sizeChartFromNumericSizes(selected.availableSizes, guessGarmentType(title));
 
   const modelWorn = bestModelWornImage(selected.imageCandidates);
 

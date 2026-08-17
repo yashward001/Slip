@@ -371,6 +371,66 @@ if (manualId) {
 }
 
 // ---------------------------------------------------------------------------
+section('Garment image — re-hosted so YouCam can fetch it');
+
+/**
+ * The check for the failure that killed every Zara try-on.
+ *
+ * YouCam fetches the garment from `ref_file_url` server-side. We were passing
+ * the retailer's CDN link through, and Zara answers 403 to any client without
+ * a browser User-Agent — so YouCam got blocked and the try-on returned
+ * `error_download_image`, a failure caused by a request the user never made.
+ *
+ * Hotlink protection is normal, so the fix is not to out-argue it: fetch the
+ * image ourselves and hand YouCam a URL on our own public bucket.
+ */
+{
+  const { fetchableGarmentUrl } = await import(
+    '../packages/backend/dist/services/garment-image.js'
+  );
+
+  // Any image we can already serve works as a stand-in for a retailer's CDN.
+  const { data: withPortrait } = await admin
+    .from('body_profiles')
+    .select('portrait_path')
+    .not('portrait_path', 'is', null)
+    .limit(1)
+    .maybeSingle();
+
+  if (withPortrait?.portrait_path) {
+    const source = admin.storage
+      .from(process.env.SUPABASE_STORAGE_BUCKET ?? 'try-on-results')
+      .getPublicUrl(withPortrait.portrait_path).data.publicUrl;
+
+    const hosted = await fetchableGarmentUrl(source, 'https://www.zara.com/sg/en/x.html');
+    check('a garment image is re-hosted onto our own bucket', hosted.includes('/garments/'), hosted);
+
+    const readable = await fetch(hosted);
+    check(
+      'the re-hosted URL is fetchable with no special headers, as YouCam will',
+      readable.ok && (readable.headers.get('content-type') ?? '').startsWith('image/'),
+      `HTTP ${readable.status} ${readable.headers.get('content-type')}`,
+    );
+
+    // One fetch per product, not per try-on.
+    const again = await fetchableGarmentUrl(source, 'https://www.zara.com/sg/en/x.html');
+    check('the same source URL maps to the same object', again === hosted);
+  }
+
+  /**
+   * A retailer we genuinely cannot fetch must fail with something that says
+   * so, rather than handing YouCam a URL already known to be unfetchable.
+   */
+  let refused = false;
+  try {
+    await fetchableGarmentUrl('https://www.zara.com/sg/en/definitely-not-an-image.html');
+  } catch {
+    refused = true;
+  }
+  check('an unfetchable image is refused before a credit is spent', refused);
+}
+
+// ---------------------------------------------------------------------------
 section('CORS preflight — every method the panel actually uses');
 
 /**

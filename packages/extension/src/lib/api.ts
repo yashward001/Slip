@@ -1,5 +1,6 @@
 import type {
   MyBodyProfileResponse,
+  TryOnError,
   AddCartItemRequest,
   AddCartItemResponse,
   ApiError,
@@ -36,6 +37,16 @@ export class ApiRequestError extends Error {
     message: string,
     readonly status: number,
     readonly code: string,
+    /**
+     * The structured try-on error, when the response carried one.
+     *
+     * A failed try-on answers 422 with a `TryOnError`, which has both a
+     * diagnostic `message` and a `userMessage` written for a person. Flattening
+     * it to a string put the diagnostic one in front of the user — the panel
+     * showed a bare "error_download_image" where it should have explained that
+     * the product image could not be fetched.
+     */
+    readonly tryOnError?: TryOnError,
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -62,11 +73,19 @@ async function request<T>(path: string, init?: RequestInit, token?: AccessToken)
   });
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as ApiError | null;
+    const body = (await response.json().catch(() => null)) as
+      | (ApiError & { error?: TryOnError })
+      | null;
+
+    // A try-on failure carries a userMessage; a plain API error does not.
+    const asTryOn =
+      body?.error && 'userMessage' in body.error ? (body.error as TryOnError) : undefined;
+
     throw new ApiRequestError(
-      body?.error.message ?? response.statusText,
+      asTryOn?.userMessage ?? body?.error?.message ?? response.statusText,
       response.status,
-      body?.error.code ?? 'unknown_error',
+      body?.error?.code ?? 'unknown_error',
+      asTryOn,
     );
   }
 

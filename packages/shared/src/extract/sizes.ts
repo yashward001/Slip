@@ -1,4 +1,4 @@
-import type { SizeChart, SizeMeasurements } from '../types/product.js';
+import type { GarmentType, SizeChart, SizeMeasurements } from '../types/product.js';
 
 /**
  * Numeric size labels.
@@ -83,9 +83,30 @@ export function isNumericSizing(sizes: string[]): boolean {
  * Both are directly comparable to the user's derived measurements, which is
  * why this is stronger evidence than a scraped chart of ambiguous basis.
  *
- * @returns null when the labels are not numeric sizing.
+ * ## Why the garment type is required
+ *
+ * A bare number on a label means waist-in-inches only for bottoms. European
+ * tailoring numbers jackets 44–56, and those are neither inches nor waists —
+ * they overlap the plausible denim range exactly, so no range check can tell
+ * them apart.
+ *
+ * Read as inches, a Zara blazer's "44" became a 112cm waist and every size
+ * from 44 to 56 came back `too_large`, one of them claiming 43cm more room
+ * than the cut usually has. Confidently wrong, on a garment nobody would
+ * describe that way. The label shape cannot distinguish these; only the
+ * garment can.
+ *
+ * Anything that is not clearly a bottom gets no chart. A missing verdict is
+ * recoverable and a wrong one is not.
+ *
+ * @returns null when the labels are not numeric sizing, or the garment is not
+ *   bottoms.
  */
-export function sizeChartFromNumericSizes(sizes: string[]): SizeChart | null {
+export function sizeChartFromNumericSizes(
+  sizes: string[],
+  garmentType: GarmentType,
+): SizeChart | null {
+  if (garmentType !== 'bottom') return null;
   if (!isNumericSizing(sizes)) return null;
 
   const measurements: Record<string, SizeMeasurements> = {};

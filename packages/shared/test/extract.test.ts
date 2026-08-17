@@ -190,7 +190,7 @@ describe('numeric size parsing', () => {
   });
 
   it('builds a body-basis chart in cm from W/L labels alone', () => {
-    const chart = sizeChartFromNumericSizes(['32/32', '34/30'])!;
+    const chart = sizeChartFromNumericSizes(['32/32', '34/30'], 'bottom')!;
 
     expect(chart.basis).toBe('body');
     expect(chart.unit).toBe('cm');
@@ -220,5 +220,38 @@ describe('numeric size parsing', () => {
     expect(guessGarmentType('Midi Dress')).toBe('dress');
     // Reaching would apply the wrong ease band; 'unknown' is hedged on purpose.
     expect(guessGarmentType('Something Unrecognisable')).toBe('unknown');
+  });
+});
+
+describe('numeric sizing is gated on the garment', () => {
+  /**
+   * The blazer that produced seven identical `too_large` verdicts.
+   *
+   * European tailoring numbers jackets 44-56. Read as waist-in-inches — the
+   * only thing a bare number can mean on trousers — "44" becomes a 112cm
+   * waist, and every size comes back far too big, one of them claiming 43cm
+   * more room than the cut usually has.
+   *
+   * The label shape cannot distinguish these from denim: the ranges overlap
+   * exactly. Only the garment can.
+   */
+  const JACKET_SIZES = ['44', '46', '48', '50', '52', '54', '56'];
+
+  it('refuses to read jacket numbers as waist measurements', () => {
+    expect(sizeChartFromNumericSizes(JACKET_SIZES, 'outerwear')).toBeNull();
+    expect(sizeChartFromNumericSizes(JACKET_SIZES, 'top')).toBeNull();
+    expect(sizeChartFromNumericSizes(JACKET_SIZES, 'dress')).toBeNull();
+  });
+
+  it('refuses when the garment is unknown, rather than guessing', () => {
+    // A missing verdict is recoverable; a confidently wrong one is not.
+    expect(sizeChartFromNumericSizes(JACKET_SIZES, 'unknown')).toBeNull();
+  });
+
+  it('still reads denim labels, which is what this is for', () => {
+    const chart = sizeChartFromNumericSizes(['30/32', '32/34'], 'bottom');
+    expect(chart).not.toBeNull();
+    expect(chart!.measurements['30/32']?.waist).toBeCloseTo(76.2, 1);
+    expect(chart!.basis).toBe('body');
   });
 });
