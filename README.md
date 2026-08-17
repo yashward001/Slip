@@ -2,12 +2,65 @@
 
 Cross-site virtual try-on and fit estimation.
 
-A browser extension detects when you're on a clothing product page at a supported retailer, scrapes the garment and its size chart, and lets you try it on your own body via YouCam's Apparel VTO API. It also estimates whether a given size will actually fit, using a body profile built from a photo — MediaPipe Pose landmarks scaled by the one real measurement you type in, your height. Anything you like goes into a universal cart that spans retailers and syncs to the mobile app.
+A browser extension detects when you're on a clothing product page at a supported retailer, scrapes the garment and its size chart, and lets you try it on your own body via YouCam's Apparel VTO API. It also estimates whether a given size will actually fit, using a body profile built from a photo — MediaPipe Pose landmarks scaled by the one real measurement you type in, your height. Anything you like goes into a universal cart that spans retailers — and items from different shops can be tried on *together*, layered onto one photo in the order they'd be worn.
 
 > **Status.** Extension-only submission. Everything is real: auth, the
-> cross-retailer cart, the YouCam client, the fit engine, the scan flow, and
-> product extraction — verified end-to-end against the live API. Installs,
-> typechecks, builds, and passes `pnpm test` (114) and `pnpm smoke` (26).
+> cross-retailer cart and outfit chaining, the YouCam client, the fit engine,
+> onboarding, and product extraction — verified end-to-end against the live
+> API. Installs, typechecks, builds, and passes `pnpm test` (170),
+> `pnpm verify:extension` (41), and `pnpm verify:live` (74).
+
+## Judge quickstart — clean clone to working demo
+
+Node ≥ 22.12, pnpm 10, Chrome. About ten minutes, most of it Supabase.
+
+```bash
+git clone <this repo> && cd youCam
+pnpm install
+cp .env.example .env
+
+# The pose model is a 5.5MB binary, not in git:
+curl -o packages/scan/public/models/pose_landmarker_lite.task \
+  https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+```
+
+**Supabase (free tier is fine):**
+
+1. Create a project at [supabase.com](https://supabase.com). From **Project
+   Settings → API**, copy the project URL, the `anon` key, and the
+   `service_role` key into `.env` (`SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY`; also mirror the first two into the `VITE_*`
+   variants). Set `SUPABASE_STORAGE_BUCKET=try-on-results`.
+2. In the **SQL editor**, paste and run each file in `supabase/migrations/` in
+   order, `0001` through `0006`. (Migration `0002` also creates the storage
+   bucket and its policies.)
+
+**YouCam:** put your Perfect Corp API key and secret in `YOUCAM_API_KEY` /
+`YOUCAM_API_SECRET`. Try-on calls the AI Clothes Try-On endpoint
+(`/s2s/v2.0/task/cloth-v4`).
+
+**Run it:**
+
+```bash
+pnpm build
+pnpm seed                                      # creates judge@slip.demo (below)
+node --env-file=.env packages/backend/dist/index.js   # backend on :8787
+```
+
+**Load the extension:** `chrome://extensions` → enable **Developer mode** →
+**Load unpacked** → select `packages/extension/dist`.
+
+**Judge it:** open a product page on zara.com or hm.com (e.g. any Zara
+t-shirt), click the Slip icon, and sign in with the demo account — one click
+via **"Judging Slip? Use the demo account"** on the sign-in card, or
+`judge@slip.demo` / `TryItOn2026!`. Measurements and a try-on photo restore
+from the account; the size estimate runs by itself; **Try it on** renders the
+garment on the demo body. Save two items from different shops and open the
+**Cart** tab to try them on together.
+
+Sanity checks at any point: `pnpm verify:live` (74 checks against the running
+backend and your Supabase project) and `pnpm verify:extension` (41 static
+checks on the built extension).
 
 ## Try it without an account
 
@@ -238,7 +291,7 @@ pnpm smoke        # end-to-end checks against a running backend
 3. Copy the extension ID from the card. Add `chrome-extension://<that-id>` to `CORS_ALLOWED_ORIGINS` in `.env` and restart the backend. (Development already allows any `chrome-extension://` origin; you need this for production.)
 4. Visit a product page on Zara, H&M, or Shein and click the Slip icon.
 
-The side panel is enabled only on hostnames the adapter registry claims, so the icon stays greyed out elsewhere. Content-script matches and `host_permissions` are generated from that registry — adding a retailer to `@slip/shared` is the only edit needed.
+The panel opens on any page; on unsupported sites it says so rather than doing nothing. Content-script matches and `host_permissions` are generated from the adapter registry — adding a retailer to `@slip/shared` is the only edit needed.
 
 ### Running the mobile app
 

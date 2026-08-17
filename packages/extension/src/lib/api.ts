@@ -32,7 +32,10 @@ import type {
  * happens on the other side of these calls.
  */
 
-const BASE_URL = import.meta.env['VITE_API_BASE_URL'] ?? 'http://localhost:8787';
+// `||`, not `??`: a blanked-out env line yields '' — which is not undefined,
+// so `??` would keep it and every request would go to a relative URL. The
+// startup config check learned this lesson server-side; same rule here.
+const BASE_URL = import.meta.env['VITE_API_BASE_URL'] || 'http://localhost:8787';
 
 export class ApiRequestError extends Error {
   constructor(
