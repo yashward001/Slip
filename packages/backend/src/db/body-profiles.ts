@@ -1,7 +1,7 @@
 import type { BodyProfile } from '@slip/shared';
 import type { PersonFileRef } from '../services/youcam.js';
 import { hasSupabaseCredentials } from '../env.js';
-import { getSupabase } from './supabase.js';
+import { getSupabase, withRetry } from './supabase.js';
 import { isConfigured as hasStorage, loadPortrait, persistPortrait } from '../services/storage.js';
 
 /**
@@ -76,27 +76,31 @@ export async function saveBodyProfile(
       profile.hasPortrait = true;
     }
 
-    const { error } = await getSupabase()
-      .from('body_profiles')
-      .upsert({
-        id: profile.id,
-        user_id: profile.userId,
-        height_cm: profile.heightCm,
-        pose_landmarks: profile.poseLandmarks,
-        pose_world_landmarks: profile.poseWorldLandmarks,
-        source: profile.source,
-        portrait_path: profile.portraitPath ?? null,
-        portrait_content_type: profile.portraitPath
-          ? (profile.tryOnPortraitContentType ?? 'image/jpeg')
-          : null,
-        measurements: profile.measurements,
-        youcam_file_id: profile.youcamFileId,
-        youcam_file_expires_at: profile.youcamFileExpiresAt,
-        // The idempotency key for anonymous-profile migration. Omitting it left
-        // the column null, which quietly disabled the unique index that stops a
-        // replayed scan from being inserted twice.
-        client_profile_id: profile.clientProfileId ?? null,
-      });
+    const { error } = await withRetry(
+      () =>
+        getSupabase()
+          .from('body_profiles')
+          .upsert({
+            id: profile.id,
+            user_id: profile.userId,
+            height_cm: profile.heightCm,
+            pose_landmarks: profile.poseLandmarks,
+            pose_world_landmarks: profile.poseWorldLandmarks,
+            source: profile.source,
+            portrait_path: profile.portraitPath ?? null,
+            portrait_content_type: profile.portraitPath
+              ? (profile.tryOnPortraitContentType ?? 'image/jpeg')
+              : null,
+            measurements: profile.measurements,
+            youcam_file_id: profile.youcamFileId,
+            youcam_file_expires_at: profile.youcamFileExpiresAt,
+            // The idempotency key for anonymous-profile migration. Omitting it left
+            // the column null, which quietly disabled the unique index that stops a
+            // replayed scan from being inserted twice.
+            client_profile_id: profile.clientProfileId ?? null,
+          }),
+      'save body profile',
+    );
 
     if (error) throw new Error(`Failed to save body profile: ${error.message}`);
   }
@@ -130,9 +134,7 @@ export async function getBodyProfile(id: string): Promise<StoredBodyProfile | nu
     source: data.source ?? 'scan',
     portraitPath: data.portrait_path ?? null,
     hasPortrait: Boolean(data.portrait_path),
-    ...(data.portrait_content_type
-      ? { tryOnPortraitContentType: data.portrait_content_type }
-      : {}),
+    ...(data.portrait_content_type ? { tryOnPortraitContentType: data.portrait_content_type } : {}),
     measurements: data.measurements,
     youcamFileId: data.youcam_file_id,
     youcamFileExpiresAt: data.youcam_file_expires_at,
@@ -437,9 +439,7 @@ export async function getLatestProfileForUser(userId: string): Promise<StoredBod
     source: data.source ?? 'scan',
     portraitPath: data.portrait_path ?? null,
     hasPortrait: Boolean(data.portrait_path),
-    ...(data.portrait_content_type
-      ? { tryOnPortraitContentType: data.portrait_content_type }
-      : {}),
+    ...(data.portrait_content_type ? { tryOnPortraitContentType: data.portrait_content_type } : {}),
     measurements: data.measurements,
     youcamFileId: data.youcam_file_id,
     youcamFileExpiresAt: data.youcam_file_expires_at,

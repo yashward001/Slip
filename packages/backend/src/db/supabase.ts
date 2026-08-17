@@ -46,3 +46,40 @@ export function getSupabase(): SupabaseClient {
 export function isConfigured(): boolean {
   return hasSupabaseCredentials;
 }
+
+/**
+ * Network-level failures, which say nothing about the request.
+ *
+ * undici surfaces a dropped connection as `TypeError: fetch failed`, and
+ * supabase-js passes that through as an ordinary error — indistinguishable at
+ * the call site from a constraint violation or a bad column. They deserve
+ * opposite treatment: one is worth retrying, the other never is.
+ */
+function isTransient(message: string | undefined): boolean {
+  if (!message) return false;
+  return /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network/i.test(message);
+}
+
+/**
+ * Run a Supabase call, retrying once if the network dropped it.
+ *
+ * A single blip between here and Supabase lost a cart write outright — the
+ * user saw "Failed to add cart item: TypeError: fetch failed" for an item that
+ * was perfectly valid. One retry covers the overwhelmingly common case of a
+ * connection being reused just as it closed.
+ *
+ * Deliberately not a general retry loop: anything Postgres actually rejected
+ * will be rejected again, and retrying a write that may have landed is how
+ * duplicates are made. Only transport failures qualify, and only once.
+ */
+export async function withRetry<T extends { error: { message: string } | null }>(
+  operation: () => PromiseLike<T>,
+  label: string,
+): Promise<T> {
+  const first = await operation();
+  if (!first.error || !isTransient(first.error.message)) return first;
+
+  console.warn(`[slip/db] ${label} hit a network error, retrying once: ${first.error.message}`);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  return operation();
+}

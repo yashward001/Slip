@@ -876,16 +876,28 @@ console.log(
   `    ${listed.body?.items?.length} items across ${listed.body?.retailerCount} retailers: ${listed.body?.groups?.map((g) => `${g.label}(${g.items.length})`).join(', ')}`,
 );
 
-const patched = await req(
-  '/cart/' + itemId,
-  { method: 'PATCH', body: JSON.stringify({ selectedSize: 'L' }) },
-  token,
-);
-check(
-  'PATCH /cart/:id updates the size',
-  patched.status === 200 && patched.body?.item?.selectedSize === 'L',
-  `got ${patched.status}: ${JSON.stringify(patched.body).slice(0, 160)}`,
-);
+/**
+ * Everything below needs the item the POST created.
+ *
+ * Without this guard a failed POST left `itemId` undefined and the rest ran
+ * anyway, so one network blip reported as four independent failures — one of
+ * them "invalid input syntax for type uuid: undefined", which describes the
+ * test's own bug and not the product's. A dependent check that runs without
+ * its precondition does not report a second problem; it hides the first.
+ */
+const skipDependent = (name) =>
+  bad(name, 'skipped — the cart POST it depends on did not succeed');
+
+const patched = itemId
+  ? await req('/cart/' + itemId, { method: 'PATCH', body: JSON.stringify({ selectedSize: 'L' }) }, token)
+  : null;
+if (!itemId) skipDependent('PATCH /cart/:id updates the size');
+else
+  check(
+    'PATCH /cart/:id updates the size',
+    patched.status === 200 && patched.body?.item?.selectedSize === 'L',
+    `got ${patched.status}: ${JSON.stringify(patched.body).slice(0, 160)}`,
+  );
 
 const upserted = await req(
   '/cart',
@@ -898,8 +910,11 @@ check(
   `got ${upserted.status}`,
 );
 
-const deleted = await req('/cart/' + itemId, { method: 'DELETE' }, token);
-check('DELETE /cart/:id removes it', deleted.status === 200, `got ${deleted.status}`);
+if (!itemId) skipDependent('DELETE /cart/:id removes it');
+else {
+  const deleted = await req('/cart/' + itemId, { method: 'DELETE' }, token);
+  check('DELETE /cart/:id removes it', deleted.status === 200, `got ${deleted.status}`);
+}
 
 const missing = await req(
   '/cart/00000000-0000-4000-8000-000000000999',

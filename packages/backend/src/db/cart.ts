@@ -1,5 +1,6 @@
 import type { CartItem, FitEstimate, Product } from '@slip/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { withRetry } from './supabase.js';
 import { env } from '../env.js';
 
 /**
@@ -88,22 +89,26 @@ export async function addCartItem(
   client: SupabaseClient,
   input: AddCartItemInput,
 ): Promise<CartItem> {
-  const { data, error } = await client
-    .from('cart_items')
-    .upsert(
-      {
-        user_id: input.userId,
-        retailer: input.product.retailer,
-        product_url: input.product.productUrl,
-        product: input.product,
-        selected_size: input.selectedSize,
-        fit_estimate: input.fitEstimate ?? null,
-        try_on_image_url: input.tryOnImageUrl ?? null,
-      },
-      { onConflict: 'user_id,product_url,selected_size' },
-    )
-    .select()
-    .single();
+  const { data, error } = await withRetry(
+    () =>
+      client
+        .from('cart_items')
+        .upsert(
+          {
+            user_id: input.userId,
+            retailer: input.product.retailer,
+            product_url: input.product.productUrl,
+            product: input.product,
+            selected_size: input.selectedSize,
+            fit_estimate: input.fitEstimate ?? null,
+            try_on_image_url: input.tryOnImageUrl ?? null,
+          },
+          { onConflict: 'user_id,product_url,selected_size' },
+        )
+        .select()
+        .single(),
+    'add cart item',
+  );
 
   if (error) throw new Error(`Failed to add cart item: ${error.message}`);
   return toCartItem(data as CartRow);
@@ -121,13 +126,17 @@ export async function updateCartItemSize(
   id: string,
   selectedSize: string,
 ): Promise<CartItem | null> {
-  const { data, error } = await client
-    .from('cart_items')
-    .update({ selected_size: selectedSize })
-    .eq('id', id)
-    .eq('user_id', userId)
-    .select()
-    .maybeSingle();
+  const { data, error } = await withRetry(
+    () =>
+      client
+        .from('cart_items')
+        .update({ selected_size: selectedSize })
+        .eq('id', id)
+        .eq('user_id', userId)
+        .select()
+        .maybeSingle(),
+    'update cart item',
+  );
 
   if (error) throw new Error(`Failed to update cart item: ${error.message}`);
   return data ? toCartItem(data as CartRow) : null;
@@ -139,12 +148,10 @@ export async function deleteCartItem(
   userId: string,
   id: string,
 ): Promise<boolean> {
-  const { data, error } = await client
-    .from('cart_items')
-    .delete()
-    .eq('id', id)
-    .eq('user_id', userId)
-    .select('id');
+  const { data, error } = await withRetry(
+    () => client.from('cart_items').delete().eq('id', id).eq('user_id', userId).select('id'),
+    'delete cart item',
+  );
 
   if (error) throw new Error(`Failed to delete cart item: ${error.message}`);
   return (data?.length ?? 0) > 0;
