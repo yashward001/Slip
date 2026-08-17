@@ -62,7 +62,21 @@ async function createUser(email: string): Promise<TestUser> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { error: signInError } = await client.auth.signInWithPassword({ email, password });
-  if (signInError) throw new Error(`Could not sign in ${email}: ${signInError.message}`);
+  if (signInError) {
+    /**
+     * Name the likely cause. Supabase rate-limits its auth endpoint, and this
+     * suite signs in two fresh users per run — so running the suites back to
+     * back throttles it, and the failure that surfaces looks like broken RLS
+     * rather than a temporary refusal to sign anyone in.
+     */
+    const throttled = signInError.status === 429 || /rate limit/i.test(signInError.message);
+    throw new Error(
+      `Could not sign in ${email}: ${signInError.message}` +
+        (throttled
+          ? ' — this is Supabase auth rate limiting, not an RLS failure. Wait a minute and rerun.'
+          : ''),
+    );
+  }
 
   return { id: data.user.id, client };
 }
