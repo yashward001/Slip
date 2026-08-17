@@ -264,11 +264,37 @@ export async function uploadPersonImage(
     uploadHeaders[key] = String(value);
   }
 
-  const putResponse = await fetch(upload.url, {
-    method: upload.method ?? 'PUT',
-    headers: uploadHeaders,
-    body: bytes,
-  });
+  /**
+   * The presigned upload goes to S3, not to YouCam.
+   *
+   * A network that cannot reach `*.s3-accelerate.amazonaws.com` therefore
+   * fails here, several layers below anything the user did — and it surfaced
+   * as a bare `TypeError: fetch failed` and a 500 with a stack trace. undici
+   * puts the real reason on `cause`; say it, and say whose problem it is.
+   */
+  let putResponse: Response;
+  try {
+    putResponse = await fetch(upload.url, {
+      method: upload.method ?? 'PUT',
+      headers: uploadHeaders,
+      body: bytes,
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+    const detail = cause?.code ?? cause?.message ?? (e as Error).message;
+    const host = (() => {
+      try {
+        return new URL(upload.url).host;
+      } catch {
+        return 'the upload host';
+      }
+    })();
+    throw youCamError(
+      'unknown_internal_error',
+      `Could not reach ${host} to upload your photo: ${detail}. This is a network problem between this backend and AWS, not a problem with the photo.`,
+    );
+  }
 
   if (!putResponse.ok) {
     throw youCamError(

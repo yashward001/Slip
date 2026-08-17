@@ -65,6 +65,16 @@ export class GarmentImageError extends Error {
     if (this.status === 404) {
       return 'That product image is no longer available at the retailer.';
     }
+    /**
+     * A connect timeout or a DNS failure is this machine's network, not the
+     * retailer's doing. Saying "we couldn't fetch the product image" invites
+     * the user to blame the shop, or the extension, and try the same thing
+     * again — when what they need to know is that nothing here can reach the
+     * outside world right now.
+     */
+    if (/CONNECT_TIMEOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|timeout/i.test(this.message)) {
+      return `Couldn't reach the retailer's image server. This usually means the network this backend is on is blocking or dropping the connection — the retailer and the extension are both fine. (${this.message})`;
+    }
     return `We couldn't fetch the product image. ${this.message}`;
   }
 
