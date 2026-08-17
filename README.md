@@ -2,7 +2,7 @@
 
 Cross-site virtual try-on and fit estimation.
 
-A browser extension detects when you're on a clothing product page at a supported retailer, scrapes the garment and its size chart, and lets you try it on your own body via YouCam's Apparel VTO API. It also estimates whether a given size will actually fit, using a body profile built from a photo — MediaPipe Pose landmarks scaled by the one real measurement you type in, your height. Anything you like goes into a universal cart that spans retailers — and items from different shops can be tried on *together*, layered onto one photo in the order they'd be worn.
+A browser extension detects when you're on a clothing product page at a supported retailer, scrapes the garment and its size chart, and lets you try it on your own body via YouCam's Apparel VTO API. It also estimates whether a given size will actually fit, using a body profile built from a photo — MediaPipe Pose landmarks scaled by the one real measurement you type in, your height. Anything you like goes into a universal cart that spans retailers — and items from different shops can be tried on _together_, layered onto one photo in the order they'd be worn.
 
 > **Status.** Extension-only submission. Everything is real: auth, the
 > cross-retailer cart and outfit chaining, the YouCam client, the fit engine,

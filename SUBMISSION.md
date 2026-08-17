@@ -12,7 +12,7 @@ Virtual Try-On**.
 **Slip — try it on anywhere.** A Chrome side-panel extension that follows you
 across clothing stores. Open a product page on Zara or H&M and Slip wakes up
 on its own: it reads the garment, reads the size chart, and — with zero
-clicks — tells you which size fits *your* body and how ("48 — Just right",
+clicks — tells you which size fits _your_ body and how ("48 — Just right",
 on a five-stop dial from tight to roomy). One more click renders the garment
 onto a photo of you using **Perfect Corp's AI Clothes Try-On API**
 (`/s2s/v2.0/task/cloth-v4`), revealed as a polaroid you can share.
@@ -20,8 +20,8 @@ onto a photo of you using **Perfect Corp's AI Clothes Try-On API**
 What makes it more than a try-on button:
 
 - **A universal cart across retailers.** Saved items live in one place,
-  visually grouped as per-store shopping bags — and items from *different
-  shops* can be tried on **together**: Slip chains try-on renders, feeding
+  visually grouped as per-store shopping bags — and items from _different
+  shops_ can be tried on **together**: Slip chains try-on renders, feeding
   each result back as the subject for the next garment, layered in the order
   they'd be worn. An H&M shirt under a Zara blazer, on you, in one image.
 - **Honest fit math.** A body profile from tape measurements (or a MediaPipe
@@ -32,7 +32,7 @@ What makes it more than a try-on button:
   the photo translates to your height.
 - **Set up once, works everywhere.** Measurements and try-on photo live on
   the account; sign in on any machine and they follow. Try-on works signed
-  out — an account is only asked for when you *save*.
+  out — an account is only asked for when you _save_.
 
 **Consumer value:** the two reasons people abandon online fashion carts —
 "will it fit?" and "will it suit me?" — answered on the product page itself,
@@ -76,16 +76,16 @@ one sheet, which reads as design-system rigour.
 running.** Screen-record Chrome at full screen, panel open. No music louder
 than your voice. Rehearse once; keep total under 2:30.
 
-| Time | On screen | Say |
-|---|---|---|
-| 0:00–0:12 | Zara product page, click the Slip icon, panel pops in, size auto-stars | "This is Slip. Open any product page — Zara, H&M — and it already knows your size. No clicks: it read the size chart and compared it to my measurements." |
-| 0:12–0:25 | Point at the FitDial + model-height line | "Not just a letter — *how* it fits, on a dial from tight to roomy. And it read the model's height off the page: he's 189, I'm 187, so it'll fall as pictured." |
-| 0:25–0:50 | Click **Try it on**. Let the hanger/wait show ~3s, then the curtain reveal into the polaroid | "Now the headline. Slip renders this exact garment onto my photo using **Perfect Corp's AI Clothes Try-On API** — the cloth-v4 endpoint. That's me, wearing a product photo." *(the required line — don't cut it)* |
-| 0:50–1:00 | Copy link on the result; save to cart, butter beat, cart opens | "Every render is a link I can send — 'should I buy this?' is a two-person decision. And saving works across stores." |
-| 1:00–1:20 | The cart: three bags, three retailers | "This is one cart spanning three retailers — each shop its own bag. No store integrated anything; the extension meets them where they are." |
-| 1:20–1:50 | Tick shirt + blazer, **Try these on together**, show step list rendering, final combined image | "The part no single store can do: an H&M shirt under a Zara blazer, tried on together. Slip chains try-on calls — each render becomes the body for the next garment, layered in the order you'd dress." |
-| 1:50–2:05 | Onboarding page, one-click demo account | "Setup is once: measurements and a photo, saved to your account. Judges — the demo account is one click." |
-| 2:05–2:15 | Hero polaroid, hold | "Slip: your size, everywhere. Built on Perfect Corp's AI Clothes Try-On API." |
+| Time      | On screen                                                                                      | Say                                                                                                                                                                                                                |
+| --------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0:00–0:12 | Zara product page, click the Slip icon, panel pops in, size auto-stars                         | "This is Slip. Open any product page — Zara, H&M — and it already knows your size. No clicks: it read the size chart and compared it to my measurements."                                                          |
+| 0:12–0:25 | Point at the FitDial + model-height line                                                       | "Not just a letter — _how_ it fits, on a dial from tight to roomy. And it read the model's height off the page: he's 189, I'm 187, so it'll fall as pictured."                                                     |
+| 0:25–0:50 | Click **Try it on**. Let the hanger/wait show ~3s, then the curtain reveal into the polaroid   | "Now the headline. Slip renders this exact garment onto my photo using **Perfect Corp's AI Clothes Try-On API** — the cloth-v4 endpoint. That's me, wearing a product photo." _(the required line — don't cut it)_ |
+| 0:50–1:00 | Copy link on the result; save to cart, butter beat, cart opens                                 | "Every render is a link I can send — 'should I buy this?' is a two-person decision. And saving works across stores."                                                                                               |
+| 1:00–1:20 | The cart: three bags, three retailers                                                          | "This is one cart spanning three retailers — each shop its own bag. No store integrated anything; the extension meets them where they are."                                                                        |
+| 1:20–1:50 | Tick shirt + blazer, **Try these on together**, show step list rendering, final combined image | "The part no single store can do: an H&M shirt under a Zara blazer, tried on together. Slip chains try-on calls — each render becomes the body for the next garment, layered in the order you'd dress."            |
+| 1:50–2:05 | Onboarding page, one-click demo account                                                        | "Setup is once: measurements and a photo, saved to your account. Judges — the demo account is one click."                                                                                                          |
+| 2:05–2:15 | Hero polaroid, hold                                                                            | "Slip: your size, everywhere. Built on Perfect Corp's AI Clothes Try-On API."                                                                                                                                      |
 
 Upload public (not unlisted-only if the rules say public), title it
 "Slip — cross-store virtual try-on (Perfect Corp AI Clothes Try-On API)",
@@ -95,7 +95,7 @@ and put the repo link in the description.
 
 ## Pre-submission checklist
 
-- [ ] `LICENSE` in repo root (done — MIT) *or* repo private + shared with
+- [ ] `LICENSE` in repo root (done — MIT) _or_ repo private + shared with
       contact_event@PerfectCorp.com
 - [ ] Clean-clone test: fresh folder, follow README "Judge quickstart" only
 - [ ] `pnpm seed` run against the Supabase project the README points judges at
