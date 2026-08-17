@@ -224,14 +224,21 @@ section('Exactly one React in the side panel');
  * not version skew — which is also why react-dom's own version guard stayed
  * quiet, since it compares itself only against the React it imported.
  */
-const panelChunk = readdirSync(join(DIST, 'assets')).find((f) => f.startsWith('index.html-'));
-const panelSource = panelChunk ? readFileSync(join(DIST, 'assets', panelChunk), 'utf8') : '';
-
 /**
- * Rollup writes the resolved path of every included module. Two copies of
- * React means two distinct paths ending in the same module.
+ * Scans EVERY chunk, not just the panel entry. A second HTML entry (the design
+ * gallery) made Rollup hoist React into a shared chunk, at which point a
+ * panel-only scan reported "react not found" on a perfectly healthy build.
+ * The invariant was never "react lives in the panel chunk" — it is "exactly
+ * one physical copy of react exists anywhere the build can load", and that is
+ * chunking-proof: the zustand-nested duplicate that caused the black panel
+ * would show up as a second distinct module path in whichever chunk it landed.
  */
-const regions = [...panelSource.matchAll(/\/\/#region (\S+)/g)].map((m) => m[1]);
+const allChunks = readdirSync(join(DIST, 'assets'))
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => readFileSync(join(DIST, 'assets', f), 'utf8'))
+  .join('\n');
+
+const regions = [...allChunks.matchAll(/\/\/#region (\S+)/g)].map((m) => m[1]);
 
 check(
   'module boundary markers are present (this check can see them)',
@@ -247,7 +254,7 @@ for (const pkg of ['react', 'react-dom']) {
     `one copy of ${pkg}`,
     copies.length === 1,
     copies.length === 0
-      ? `not found in the panel bundle`
+      ? `not found in any chunk`
       : `${copies.length} copies bundled: ${copies.join(', ')}`,
   );
 }
@@ -262,7 +269,7 @@ for (const pkg of ['react', 'react-dom']) {
  * presence check fails loudly rather than passing blind.
  */
 const versions = [
-  ...new Set([...panelSource.matchAll(/exports\.version = "(\d+\.\d+\.\d+)"/g)].map((m) => m[1])),
+  ...new Set([...allChunks.matchAll(/exports\.version = "(\d+\.\d+\.\d+)"/g)].map((m) => m[1])),
 ];
 check(
   'a single React version is stamped into the bundle',
