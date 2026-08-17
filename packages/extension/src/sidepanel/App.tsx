@@ -45,6 +45,7 @@ export function App() {
   const {
     product,
     sizeChart,
+    parsingSizeChart,
     selectedSize,
     fitEstimates,
     recommendedSize,
@@ -75,6 +76,16 @@ export function App() {
    */
   const [hasPortrait, setHasPortrait] = useState(false);
   const [portraitBusy, setPortraitBusy] = useState(false);
+  /**
+   * The just-uploaded photo, shown in preference to the stored URL.
+   *
+   * The stored path is stable by design — one portrait per profile, upserted —
+   * so replacing a photo does not change its URL and the browser keeps serving
+   * the cached original. Nothing looked like it had happened. Holding the data
+   * URL we already read sidesteps the cache entirely and updates instantly,
+   * with no refetch.
+   */
+  const [portraitPreview, setPortraitPreview] = useState<string | null>(null);
   /** What the account holds, once a signed-in session has fetched it. */
   const [account, setAccount] = useState<MyBodyProfileResponse['profile']>(null);
   /**
@@ -291,6 +302,7 @@ export function App() {
       await api.setPortrait(bodyProfileId, dataUrl);
       await chrome.storage.local.set({ hasPortrait: true });
       setHasPortrait(true);
+      setPortraitPreview(dataUrl);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -445,6 +457,23 @@ export function App() {
 
       <section>
         <h3>Fit</h3>
+
+        {/*
+          A disabled button with no explanation reads as broken. There are two
+          honest reasons to have no chart here, and they mean different things
+          to the user: one resolves on its own, the other never will.
+        */}
+        {!sizeChart &&
+          (parsingSizeChart ? (
+            <p className="muted">Reading this page&apos;s size chart…</p>
+          ) : (
+            <p className="muted">
+              This retailer publishes no measurements for this item, and its size labels
+              don&apos;t state any either — so there&apos;s nothing to compare you against.
+              Try-on still works.
+            </p>
+          ))}
+
         <button type="button" onClick={() => void handleEstimateFit()} disabled={!sizeChart}>
           Estimate fit
         </button>
@@ -480,8 +509,12 @@ export function App() {
           Show what is on file. A photo the user cannot see is a photo they
           cannot tell is wrong, or out of date, or someone else's.
         */}
-        {account?.portraitUrl && (
-          <img className="portrait" src={account.portraitUrl} alt="Your try-on photo" />
+        {(portraitPreview ?? account?.portraitUrl) && (
+          <img
+            className="portrait"
+            src={portraitPreview ?? account?.portraitUrl ?? ''}
+            alt="Your try-on photo"
+          />
         )}
 
         <label className="portrait-picker">
