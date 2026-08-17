@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_OUTFIT_ITEMS, planOutfit, type OutfitItem } from '../src/vto/outfit.js';
+import { garmentCategoryForProduct } from '../src/vto/reference.js';
 import type { GarmentCategory } from '../src/types/vto.js';
 
 /**
@@ -90,5 +91,51 @@ describe('planOutfit — what it refuses, and why', () => {
     ];
     expect(tooMany.length).toBeGreaterThan(MAX_OUTFIT_ITEMS);
     expect(planOutfit(tooMany).ok).toBe(false);
+  });
+});
+
+describe('garmentCategoryForProduct — the title settles what no chart states', () => {
+  /**
+   * The case that would otherwise have blocked the feature's headline use.
+   *
+   * Zara publishes no measure guide for its suit blazer, so the category came
+   * back `auto` — which the planner refuses. Combining an H&M shirt with a
+   * Zara blazer, the exact thing this was built for, was rejected as
+   * uncategorised.
+   */
+  it('reads outerwear off the title when the retailer publishes no chart', () => {
+    expect(
+      garmentCategoryForProduct({ title: 'COMFORT SUIT BLAZER', sizeChart: null }),
+    ).toBe('outerwear');
+  });
+
+  it('prefers a real chart over the title', () => {
+    expect(
+      garmentCategoryForProduct({
+        title: 'Something ambiguous',
+        sizeChart: { garmentType: 'bottom' },
+      }),
+    ).toBe('lower_body');
+  });
+
+  it('still says auto when neither source knows', () => {
+    expect(garmentCategoryForProduct({ title: 'Item 4456/999', sizeChart: null })).toBe('auto');
+  });
+
+  it('lets a shirt and a blazer be planned together', () => {
+    const plan = planOutfit([
+      {
+        id: 'blazer',
+        garmentImageUrl: 'https://example.test/b.jpg',
+        garmentCategory: garmentCategoryForProduct({ title: 'COMFORT SUIT BLAZER' }),
+      },
+      {
+        id: 'shirt',
+        garmentImageUrl: 'https://example.test/s.jpg',
+        garmentCategory: garmentCategoryForProduct({ title: 'Relaxed Fit Shirt' }),
+      },
+    ]);
+    expect(plan.ok).toBe(true);
+    expect(plan.ok && plan.ordered.map((i) => i.id)).toEqual(['shirt', 'blazer']);
   });
 });

@@ -4,4 +4,4 @@ export {
   type OutfitItem,
   type OutfitPlan,
 } from './outfit.js';
-export { resolveGarmentReference, garmentCategoryFor, type GarmentReference } from './reference.js';
+export { resolveGarmentReference, garmentCategoryFor, garmentCategoryForProduct, type GarmentReference } from './reference.js';

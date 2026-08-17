@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { garmentCategoryFor, type CartListResponse, type OutfitRunResponse } from '@slip/shared';
+import {
+  garmentCategoryForProduct,
+  type CartListResponse,
+  type OutfitRunResponse,
+} from '@slip/shared';
 import { api } from '../lib/api.js';
 
 /**
@@ -83,10 +87,9 @@ export function CartView({ accessToken }: { accessToken: string }) {
       .map((item) => ({
         id: item.id,
         garmentImageUrl: item.product.imageUrls[0] ?? '',
-        garmentCategory: garmentCategoryFor(
-          item.product.sizeChart?.garmentType ?? 'unknown',
-          Boolean(item.product.sizeChart),
-        ),
+        // Chart first, then the title. `auto` is refused by the planner, and a
+        // blazer with no published chart would otherwise be uncombinable.
+        garmentCategory: garmentCategoryForProduct(item.product),
         productUrl: item.product.productUrl,
         label: item.product.title,
       }));
@@ -150,30 +153,47 @@ export function CartView({ accessToken }: { accessToken: string }) {
       {/*
         The cross-shop try-on. Sits above the groups because it acts on a
         selection spanning all of them.
+
+        Shown whenever there is more than one item, not only once something is
+        ticked. Gating it on a selection meant the checkboxes were the only
+        clue the feature existed: an unlabelled square beside each row,
+        explaining nothing, enabling something invisible.
       */}
-      {selected.size > 0 && (
+      {cart.items.length > 1 && (
         <section className="outfit">
           <h4>
-            Try on {selected.size} {selected.size === 1 ? 'item' : 'items'} together
+            {selected.size > 0
+              ? `Try on ${selected.size} ${selected.size === 1 ? 'item' : 'items'} together`
+              : 'Try several on at once'}
           </h4>
-          <p className="muted">
-            Each garment is rendered in turn and layered onto the last, so this takes a few seconds
-            per item.
-          </p>
+
+          {selected.size === 0 ? (
+            <p className="muted">
+              Tick the items you want to see worn together — a shirt from one shop under a jacket
+              from another. Slip renders them in the order they&apos;d be worn.
+            </p>
+          ) : (
+            <p className="muted">
+              Each garment is rendered in turn and layered onto the last, so this takes a few
+              seconds per item.
+            </p>
+          )}
 
           <button
             type="button"
             onClick={() => void tryOnTogether()}
-            disabled={outfit?.status === 'processing'}
+            disabled={selected.size === 0 || outfit?.status === 'processing'}
           >
             {outfit?.status === 'processing'
               ? `Rendering ${outfit.completed + 1} of ${outfit.steps.length}…`
               : 'Try these on together'}
           </button>
 
-          <button type="button" className="link" onClick={() => setSelected(new Set())}>
-            Clear selection
-          </button>
+          {selected.size > 0 && (
+            <button type="button" className="link" onClick={() => setSelected(new Set())}>
+              Clear selection
+            </button>
+          )}
 
           {/*
             The order is shown because it is not the order they were picked —

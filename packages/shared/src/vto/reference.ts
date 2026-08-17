@@ -1,3 +1,4 @@
+import { guessGarmentType } from '../extract/sizes.js';
 import type { GarmentType, ImageCandidate, Product } from '../types/product.js';
 import type { GarmentCategory, TryOnError } from '../types/vto.js';
 import { MODEL_WORN_MIN_CONFIDENCE } from '../extract/images.js';
@@ -152,4 +153,29 @@ export function garmentCategoryFor(garmentType: GarmentType, confident: boolean)
     default:
       return 'auto';
   }
+}
+
+/**
+ * The category to render a saved product under, for layering.
+ *
+ * `garmentCategoryFor` answers `'auto'` whenever there is no size chart, which
+ * is right for a single try-on — YouCam decides, and it decides well. It is
+ * wrong for an outfit: a chain has to know which layer a garment is, and
+ * `'auto'` is refused rather than guessed at, so a Zara blazer with no
+ * published measurements could not be combined with anything. That is the
+ * exact case the feature exists for.
+ *
+ * The title settles it. "COMFORT SUIT BLAZER" is outerwear whether or not the
+ * retailer publishes a chart, and a chart-derived type still wins when there
+ * is one. `'auto'` now means neither source knew, which is a much smaller set.
+ */
+export function garmentCategoryForProduct(product: {
+  title: string;
+  sizeChart?: { garmentType: GarmentType } | null;
+}): GarmentCategory {
+  if (product.sizeChart) {
+    const fromChart = garmentCategoryFor(product.sizeChart.garmentType, true);
+    if (fromChart !== 'auto') return fromChart;
+  }
+  return garmentCategoryFor(guessGarmentType(product.title), true);
 }
