@@ -104,9 +104,9 @@ describe('garmentCategoryForProduct — the title settles what no chart states',
    * uncategorised.
    */
   it('reads outerwear off the title when the retailer publishes no chart', () => {
-    expect(
-      garmentCategoryForProduct({ title: 'COMFORT SUIT BLAZER', sizeChart: null }),
-    ).toBe('outerwear');
+    expect(garmentCategoryForProduct({ title: 'COMFORT SUIT BLAZER', sizeChart: null })).toBe(
+      'outerwear',
+    );
   });
 
   it('prefers a real chart over the title', () => {

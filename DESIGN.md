@@ -26,7 +26,7 @@ One theme. No dark mode — a polished single theme beats two rough ones.
   pointer on the outcome. Low confidence mutes the pointer and says so in
   words; it never fakes precision.
 - **Store accents are ours, not theirs.** The cart's bags use a fixed accent
-  scale (espresso/red/plum/taupe) that *suggests* each shop without scraping
+  scale (espresso/red/plum/taupe) that _suggests_ each shop without scraping
   brand assets or impersonating anyone.
 - **Motion budget:** 150ms (hover/press), 280ms (panels/lists), 650ms (the
   reveal — and nothing else gets to be that slow). Spring easing only for
@@ -61,6 +61,6 @@ bags, one place. No caption needed.
 
 `packages/extension/src/design/` builds to `dist/src/design/index.html` —
 every component in every state from fixture data, no chrome.* APIs, no fetch,
-no YouCam units. Fixtures are deliberately *illustrations*, not photos, so a
+no YouCam units. Fixtures are deliberately _illustrations_, not photos, so a
 gallery frame can never be mistaken for a live render. It ships in dist
 (a few KB) but is referenced by nothing in the manifest.

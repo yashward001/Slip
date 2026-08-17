@@ -12,6 +12,9 @@ import { SCAN_URL, api } from '../lib/api.js';
 import { useSlipStore } from './store.js';
 import { useAuth } from './useAuth.js';
 import { CartView } from './CartView.js';
+import { TryOnStage } from '../ui/TryOnStage.js';
+import { FitDial, verdictTone } from '../ui/FitDial.js';
+import { storeAccent } from '../ui/StoreBag.js';
 
 /** Copy for the caveats the fit engine can raise. */
 const CAVEAT_COPY: Record<FitCaveat, string> = {
@@ -27,6 +30,29 @@ const CAVEAT_COPY: Record<FitCaveat, string> = {
 };
 
 type Tab = 'product' | 'cart';
+
+/** A drawn hanger for empty states — crafted, not a stock emoji. */
+function HangerArt() {
+  return (
+    <span className="empty-art" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <path
+          d="M17 6a3 3 0 1 1 3-3"
+          stroke="var(--berry)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M17 8 L4 21 q-1.5 2 1 3 h24 q2.5 -1 1 -3 Z"
+          stroke="var(--berry)"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+          fill="var(--berry-tint)"
+        />
+      </svg>
+    </span>
+  );
+}
 
 /**
  * Side panel root.
@@ -97,6 +123,9 @@ export function App() {
    */
   const [checkedToken, setCheckedToken] = useState<string | null>(null);
   const loadingAccount = Boolean(auth.accessToken) && checkedToken !== auth.accessToken;
+
+  /** The save beat: true for the brief butter flash before the cart opens. */
+  const [justSaved, setJustSaved] = useState(false);
 
   // Restore the body profile — onboarding is once per user, not per session.
   useEffect(() => {
@@ -327,7 +356,12 @@ export function App() {
         },
         auth.accessToken,
       );
-      setTab('cart');
+      // The success beat: a butter flash with a little weight, then the cart.
+      setJustSaved(true);
+      setTimeout(() => {
+        setJustSaved(false);
+        setTab('cart');
+      }, 900);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -336,11 +370,11 @@ export function App() {
   // --- Onboarding gate ---------------------------------------------------
   if (showScan || (!bodyProfileId && tab === 'product')) {
     return (
-      <main className="slip">
+      <main className="panel">
         <Header auth={auth} tab={tab} setTab={setTab} />
         {showScan ? (
           <iframe
-            className="scan"
+            className="scan-frame"
             src={auth.accessToken ? `${SCAN_URL}?token=${auth.accessToken}` : SCAN_URL}
             title="Body scan"
             allow="camera"
@@ -349,22 +383,27 @@ export function App() {
           // Say nothing about onboarding until the account has been checked.
           // Telling a returning user to measure themselves and then replacing
           // it a second later reads as the extension having forgotten them.
-          <p className="muted">Checking your account…</p>
+          <div className="empty">
+            <div className="skeleton" style={{ width: 160, margin: '0 auto' }} />
+          </div>
         ) : (
-          <section>
-            <p className="muted">
-              Set up once and Slip sizes every product page you open. Three steps —
-              account, measurements, and a photo to see clothes on.
+          <div className="card card--tint" style={{ textAlign: 'center' }}>
+            <HangerArt />
+            <h2 className="empty-title">Your size, everywhere</h2>
+            <p className="note">
+              Set up once and Slip sizes every product page you open. Three steps — account,
+              measurements, and a photo to see clothes on.
             </p>
 
             {/*
               Sign-up opens in a tab rather than this panel.
-              A panel is ~310px wide and gets torn down every time it loses
+              A panel is ~380px wide and gets torn down every time it loses
               focus, which is a poor place to fill in a multi-step form. A tab
               also gives the photo step a usable preview.
             */}
             <button
               type="button"
+              className="btn btn--primary"
               onClick={() => void chrome.tabs.create({ url: SCAN_URL })}
             >
               Create an account
@@ -377,11 +416,11 @@ export function App() {
             */}
             {!auth.signedIn && auth.configured && (
               <>
-                <p className="muted">Already have an account? Sign in and it comes back.</p>
+                <p className="note">Already have an account? Sign in and it comes back.</p>
                 <SignIn auth={auth} compact />
               </>
             )}
-          </section>
+          </div>
         )}
       </main>
     );
@@ -389,7 +428,7 @@ export function App() {
 
   if (tab === 'cart') {
     return (
-      <main className="slip">
+      <main className="panel">
         <Header auth={auth} tab={tab} setTab={setTab} />
         {auth.accessToken ? <CartView accessToken={auth.accessToken} /> : <SignIn auth={auth} />}
       </main>
@@ -398,19 +437,27 @@ export function App() {
 
   if (!product) {
     return (
-      <main className="slip">
+      <main className="panel">
         <Header auth={auth} tab={tab} setTab={setTab} />
-        <p className="muted">
-          Open a product page on a supported retailer and Slip will pick it up.
-        </p>
+        <div className="empty">
+          <HangerArt />
+          <h2 className="empty-title">Nothing to size yet</h2>
+          <p className="empty-copy">
+            Open a product page on Zara, H&amp;M or Shein and Slip wakes up on its own.
+          </p>
+        </div>
       </main>
     );
   }
 
   const selectedEstimate = fitEstimates.find((e) => e.size === selectedSize);
+  /** What the dial shows: the picked size, else the recommendation. */
+  const shownEstimate =
+    selectedEstimate ?? fitEstimates.find((e) => e.size === recommendedSize) ?? fitEstimates[0];
+  const verdictFor = (size: string) => fitEstimates.find((e) => e.size === size)?.verdict;
 
   return (
-    <main className="slip">
+    <main className="panel">
       <Header auth={auth} tab={tab} setTab={setTab} />
 
       {/*
@@ -419,47 +466,69 @@ export function App() {
         and a wrong height silently skews every measurement derived from it.
       */}
       {account && (
-        <section className="profile-summary">
-          <h3>Your measurements</h3>
-          <p className="muted">
-            {Math.round(account.heightCm)}cm · chest {Math.round(account.measurements.chestCm)} ·
-            waist {Math.round(account.measurements.waistCm)} · hip{' '}
+        <div className="measure-strip">
+          <p className="measure-strip-copy">
+            <strong>{Math.round(account.heightCm)}cm</strong> · chest{' '}
+            {Math.round(account.measurements.chestCm)} · waist{' '}
+            {Math.round(account.measurements.waistCm)} · hip{' '}
             {Math.round(account.measurements.hipCm)}
-            {account.source === 'manual' ? ' · measured' : ' · from a scan'}
+            <span className="measure-strip-source">
+              {account.source === 'manual' ? 'measured' : 'scanned'}
+            </span>
           </p>
-          <button type="button" className="link" onClick={() => setShowScan(true)}>
-            Update measurements
+          <button type="button" className="btn--ghost" onClick={() => setShowScan(true)}>
+            Update
           </button>
-        </section>
+        </div>
       )}
 
-      <section>
-        <h2>{product.title}</h2>
-        <p className="muted">
-          {product.brand ?? 'Unknown brand'}
+      {/* The panel waking up: the recognised product pops in. */}
+      <section className="card card--detected" key={product.id}>
+        <p className="product-meta">
+          <span
+            className="store-mark"
+            style={{ background: storeAccent(product.retailer) }}
+            aria-hidden="true"
+          />
+          {product.brand ?? product.retailer}
           {product.price != null && ` · ${product.price} ${product.currency ?? ''}`}
         </p>
-      </section>
+        <h2 className="product-title">{product.title}</h2>
 
-      <section>
-        <h3>Size</h3>
-        <div className="sizes">
-          {product.availableSizes.map((size) => (
-            <button
-              key={size}
-              type="button"
-              className={size === selectedSize ? 'size selected' : 'size'}
-              onClick={() => selectSize(size)}
-            >
-              {size}
-            </button>
-          ))}
+        <div>
+          <p className="section-label">Size</p>
+          <div className="chips" style={{ marginTop: 8 }}>
+            {product.availableSizes.map((size) => {
+              const verdict = verdictFor(size);
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  className={[
+                    'chip',
+                    size === selectedSize && 'chip--selected',
+                    verdict && `chip--${verdictTone(verdict)}`,
+                    size === recommendedSize && 'chip--star',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => selectSize(size)}
+                >
+                  {size}
+                </button>
+              );
+            })}
+          </div>
+          {recommendedSize && (
+            <p className="note" style={{ marginTop: 12 }}>
+              ★ {recommendedSize} looks like your size
+            </p>
+          )}
         </div>
-        {recommendedSize && <p className="muted">Recommended: {recommendedSize}</p>}
       </section>
 
-      <section>
-        <h3>Fit</h3>
+      <section className="card">
+        <p className="section-label">Fit</p>
 
         {/*
           A disabled button with no explanation reads as broken. There are two
@@ -468,120 +537,136 @@ export function App() {
         */}
         {!sizeChart &&
           (parsingSizeChart ? (
-            <p className="muted">Reading this page&apos;s size chart…</p>
+            <div>
+              <p className="note">Reading this page&apos;s size chart…</p>
+              <div className="skeleton" style={{ marginTop: 8 }} />
+            </div>
           ) : (
-            <p className="muted">
-              This retailer publishes no measurements for this item, and its size labels
-              don&apos;t state any either — so there&apos;s nothing to compare you against.
-              Try-on still works.
+            <p className="note">
+              This retailer publishes no measurements for this item, and its size labels don&apos;t
+              state any either — so there&apos;s nothing to compare you against. Try-on still works.
             </p>
           ))}
 
-        <button type="button" onClick={() => void handleEstimateFit()} disabled={!sizeChart}>
-          Estimate fit
-        </button>
-        <ul>
-          {fitEstimates.map((estimate) => (
-            <li key={estimate.size}>
-              {estimate.size}: {estimate.verdict} ({Math.round(estimate.confidence * 100)}%)
-            </li>
-          ))}
-        </ul>
-        {selectedEstimate && (
-          <>
-            <p className="muted">{selectedEstimate.rationale}</p>
-            {selectedEstimate.caveats.map((caveat) => (
-              <p key={caveat} className="caveat">
-                {CAVEAT_COPY[caveat]}
-              </p>
-            ))}
-          </>
+        {sizeChart && fitEstimates.length === 0 && (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => void handleEstimateFit()}
+          >
+            How would this fit me?
+          </button>
         )}
+
+        {shownEstimate && (
+          <FitDial
+            verdict={shownEstimate.verdict}
+            confidence={shownEstimate.confidence}
+            size={shownEstimate.size}
+            rationale={shownEstimate.rationale}
+          />
+        )}
+
+        {selectedEstimate?.caveats.map((caveat) => (
+          <p key={caveat} className="note note--caveat">
+            {CAVEAT_COPY[caveat]}
+          </p>
+        ))}
       </section>
 
-      <section>
-        <h3>Try on</h3>
+      <section className="card">
+        <p className="section-label">Try on</p>
 
         {/*
-          The photo is asked for here, at the moment it is needed, rather than
-          during onboarding. Measurements alone already produce a fit verdict —
-          demanding a photo up front would gate the useful part of the product
-          behind the optional part.
+          The photo is asked for at the moment it is needed, not during
+          onboarding. Show what is on file: a photo the user cannot see is a
+          photo they cannot tell is wrong, or out of date, or someone else's.
         */}
-        {/*
-          Show what is on file. A photo the user cannot see is a photo they
-          cannot tell is wrong, or out of date, or someone else's.
-        */}
-        {(portraitPreview ?? account?.portraitUrl) && (
-          <img
-            className="portrait"
-            src={portraitPreview ?? account?.portraitUrl ?? ''}
-            alt="Your try-on photo"
-          />
-        )}
-
-        <label className="portrait-picker">
-          <input
-            type="file"
-            accept="image/*"
-            disabled={portraitBusy}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void handlePortraitFile(file);
-              // Clear it, so picking the same file twice still fires onChange.
-              e.target.value = '';
-            }}
-          />
-          <span>
-            {portraitBusy
-              ? 'Uploading…'
-              : hasPortrait
-                ? 'Replace your photo'
-                : 'Add a photo of yourself'}
-          </span>
-        </label>
-
-        {!hasPortrait && (
-          <p className="muted">
-            Chest up, shoulders and face clearly visible. This is the photo garments get
-            rendered onto — fit advice above works without it.
+        <div className="portrait-row">
+          {(portraitPreview ?? account?.portraitUrl) && (
+            <img
+              className="portrait-avatar"
+              src={portraitPreview ?? account?.portraitUrl ?? ''}
+              alt="Your try-on photo"
+            />
+          )}
+          <p className="portrait-row-copy">
+            {hasPortrait
+              ? 'Clothes are rendered onto this photo.'
+              : 'Add a chest-up photo and see clothes on you. Fit advice works without it.'}
           </p>
+          <label className="btn--ghost" style={{ cursor: 'pointer' }}>
+            <input
+              type="file"
+              accept="image/*"
+              disabled={portraitBusy}
+              style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handlePortraitFile(file);
+                // Clear it, so picking the same file twice still fires onChange.
+                e.target.value = '';
+              }}
+            />
+            {portraitBusy ? 'Uploading…' : hasPortrait ? 'Replace' : 'Add photo'}
+          </label>
+        </div>
+
+        {tryOnStatus === 'running' && (
+          <TryOnStage state="dressing" garmentImageUrl={product.imageUrls[0] ?? null} />
         )}
 
-        <button
-          type="button"
-          onClick={() => void handleTryOn()}
-          disabled={tryOnStatus === 'running' || !hasPortrait}
-        >
-          {tryOnStatus === 'running' ? 'Working…' : 'Try it on'}
-        </button>
+        {tryOnStatus === 'done' && tryOnResult && (
+          <TryOnStage
+            state="revealed"
+            garmentImageUrl={product.imageUrls[0] ?? null}
+            resultUrl={tryOnResult.url}
+            retailerLabel={product.brand ?? product.retailer}
+          />
+        )}
 
-        {tryOnResult && <img className="tryon" src={tryOnResult.url} alt="Virtual try-on result" />}
+        {tryOnStatus === 'error' && tryOnError && (
+          <TryOnStage state="error" garmentImageUrl={null} errorMessage={tryOnError.userMessage} />
+        )}
+
+        {tryOnStatus !== 'running' && (
+          <button
+            type="button"
+            className={tryOnStatus === 'done' ? 'btn btn--secondary' : 'btn btn--primary'}
+            onClick={() => void handleTryOn()}
+            disabled={!hasPortrait}
+          >
+            {tryOnStatus === 'done' ? 'Try again' : 'Try it on'}
+          </button>
+        )}
 
         {tryOnResult && !isPersisted(tryOnResult) && (
-          <p className="caveat">
+          <p className="note note--caveat">
             Preview only — this image expires shortly and won&apos;t be saved with the item.
           </p>
         )}
-
-        {tryOnError && <p className="error">{tryOnError.userMessage}</p>}
       </section>
 
-      <section>
+      <section className="card card--tint">
         {auth.signedIn ? (
-          <button type="button" onClick={() => void handleSaveToCart()} disabled={!selectedSize}>
-            Save to universal cart
+          <button
+            type="button"
+            className={justSaved ? 'btn btn--saved' : 'btn btn--primary'}
+            onClick={() => void handleSaveToCart()}
+            disabled={!selectedSize || justSaved}
+          >
+            {justSaved ? '✓ In your cart' : 'Save to universal cart'}
           </button>
         ) : (
           // The wall appears here and nowhere earlier.
           <>
-            <p className="muted">Sign in to keep this in your cart across every store.</p>
+            <p className="note">Sign in to keep this in your cart across every store.</p>
             <SignIn auth={auth} compact />
           </>
         )}
       </section>
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="note note--error">{error}</p>}
     </main>
   );
 }
@@ -596,26 +681,26 @@ function Header({
   setTab: (tab: Tab) => void;
 }) {
   return (
-    <header className="slip-header">
-      <h1>Slip</h1>
-      <nav>
+    <header className="panel-header">
+      <h1 className="wordmark">Slip</h1>
+      <nav className="panel-tabs" aria-label="Panel sections">
         <button
           type="button"
-          className={tab === 'product' ? 'tab active' : 'tab'}
+          className={tab === 'product' ? 'panel-tab panel-tab--active' : 'panel-tab'}
           onClick={() => setTab('product')}
         >
           This item
         </button>
         <button
           type="button"
-          className={tab === 'cart' ? 'tab active' : 'tab'}
+          className={tab === 'cart' ? 'panel-tab panel-tab--active' : 'panel-tab'}
           onClick={() => setTab('cart')}
         >
           Cart
         </button>
       </nav>
       {auth.signedIn && (
-        <button type="button" className="link" onClick={() => void auth.signOut()}>
+        <button type="button" className="btn--ghost" onClick={() => void auth.signOut()}>
           Sign out
         </button>
       )}
@@ -636,7 +721,7 @@ function SignIn({
 
   if (!auth.configured) {
     return (
-      <p className="muted">
+      <p className="note">
         Accounts aren&apos;t configured in this build, so nothing can be saved. Try-on still works.
       </p>
     );
@@ -651,10 +736,11 @@ function SignIn({
    * hunt for the one method that would work for them.
    */
   return (
-    <section>
-      {!compact && <h3>Sign in</h3>}
+    <div className="card" style={compact ? { boxShadow: 'none', padding: 0 } : undefined}>
+      {!compact && <p className="section-label">Sign in</p>}
 
       <input
+        className="field"
         type="email"
         placeholder="Email"
         autoComplete="email"
@@ -662,6 +748,7 @@ function SignIn({
         onChange={(e) => setEmail(e.target.value)}
       />
       <input
+        className="field"
         type="password"
         placeholder="Password"
         autoComplete="current-password"
@@ -674,6 +761,7 @@ function SignIn({
       />
       <button
         type="button"
+        className="btn btn--primary"
         onClick={() => void auth.signInWithPassword(email, password)}
         disabled={auth.busy || !email || !password}
       >
@@ -681,16 +769,31 @@ function SignIn({
       </button>
 
       {showPassword ? (
-        <button type="button" onClick={() => void auth.signInWithGoogle()} disabled={auth.busy}>
+        <button
+          type="button"
+          className="btn btn--secondary"
+          onClick={() => void auth.signInWithGoogle()}
+          disabled={auth.busy}
+        >
           Continue with Google
         </button>
       ) : (
-        <button type="button" className="link" onClick={() => setShowPassword(true)}>
+        <button type="button" className="btn--ghost" onClick={() => setShowPassword(true)}>
           Use Google instead
         </button>
       )}
 
-      {auth.error && <p className="error">{auth.error}</p>}
-    </section>
+      {/* The seeded judge account, findable without a README. */}
+      <button
+        type="button"
+        className="btn--ghost"
+        disabled={auth.busy}
+        onClick={() => void auth.signInWithPassword('judge@slip.demo', 'TryItOn2026!')}
+      >
+        Judging Slip? Use the demo account
+      </button>
+
+      {auth.error && <p className="note note--error">{auth.error}</p>}
+    </div>
   );
 }

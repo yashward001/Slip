@@ -120,10 +120,7 @@ vtoRoute.post('/', async (c) => {
         );
       }
 
-      const ref = await uploadPersonImage(
-        bytes,
-        profile.tryOnPortraitContentType ?? 'image/jpg',
-      );
+      const ref = await uploadPersonImage(bytes, profile.tryOnPortraitContentType ?? 'image/jpg');
       await saveYouCamFileRef(profile.id, ref);
       fileId = ref.fileId;
     }

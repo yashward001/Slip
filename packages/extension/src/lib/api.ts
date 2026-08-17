@@ -76,8 +76,7 @@ async function request<T>(path: string, init?: RequestInit, token?: AccessToken)
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as
-      | (ApiError & { error?: TryOnError })
-      | null;
+      (ApiError & { error?: TryOnError }) | null;
 
     // A try-on failure carries a userMessage; a plain API error does not.
     const asTryOn =

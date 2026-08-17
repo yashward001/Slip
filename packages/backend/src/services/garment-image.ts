@@ -86,7 +86,11 @@ export class GarmentImageError extends Error {
 
 function objectPathFor(sourceUrl: string, contentType: string): string {
   const hash = createHash('sha256').update(sourceUrl).digest('hex').slice(0, 32);
-  const extension = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+  const extension = contentType.includes('png')
+    ? 'png'
+    : contentType.includes('webp')
+      ? 'webp'
+      : 'jpg';
   return `garments/${hash}.${extension}`;
 }
 
@@ -210,7 +214,8 @@ export async function fetchableGarmentUrl(
         }
         break;
       } catch (e) {
-        lastError = e instanceof GarmentImageError ? e : new GarmentImageError((e as Error).message);
+        lastError =
+          e instanceof GarmentImageError ? e : new GarmentImageError((e as Error).message);
         const transport = lastError.status === undefined;
 
         console.warn(

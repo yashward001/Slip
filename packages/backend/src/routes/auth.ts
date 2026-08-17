@@ -55,7 +55,12 @@ function anonClient() {
  */
 authRoute.post('/sign-up', async (c) => {
   if (!hasSupabaseCredentials) {
-    return errorResponse(c, 503, 'auth_unconfigured', 'Accounts are not configured on this server.');
+    return errorResponse(
+      c,
+      503,
+      'auth_unconfigured',
+      'Accounts are not configured on this server.',
+    );
   }
 
   const parsed = signUpSchema.safeParse(await c.req.json().catch(() => null));
@@ -120,7 +125,12 @@ authRoute.post('/sign-up', async (c) => {
  */
 authRoute.post('/sign-in', async (c) => {
   if (!hasSupabaseCredentials) {
-    return errorResponse(c, 503, 'auth_unconfigured', 'Accounts are not configured on this server.');
+    return errorResponse(
+      c,
+      503,
+      'auth_unconfigured',
+      'Accounts are not configured on this server.',
+    );
   }
 
   const parsed = signUpSchema.safeParse(await c.req.json().catch(() => null));

@@ -118,7 +118,9 @@ fitRoute.post('/', async (c) => {
     const targetSizes = sizes?.length ? sizes : Object.keys(sizeChart.measurements);
     const estimates = targetSizes
       .filter((size) => sizeChart.measurements[size])
-      .map((size) => estimateFit(measurements, sizeChart, size, { retailerId, circumferencesAreMeasured }));
+      .map((size) =>
+        estimateFit(measurements, sizeChart, size, { retailerId, circumferencesAreMeasured }),
+      );
 
     // Best = most desirable verdict, tie-broken by confidence.
     const recommended = [...estimates].sort((a, b) => {

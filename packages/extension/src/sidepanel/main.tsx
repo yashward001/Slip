@@ -1,6 +1,8 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
+import '@slip/shared/design/tokens.css';
+import '../ui/ui.css';
 import './styles.css';
 
 /**

@@ -1,3 +1,4 @@
+import '@slip/shared/design/tokens.css';
 import {
   LM,
   MAX_HEIGHT_CM,
@@ -581,8 +582,7 @@ function render(): void {
           return;
         }
       } catch (e) {
-        state.error =
-          e instanceof PoseQualityError ? describePoseFailure(e) : (e as Error).message;
+        state.error = e instanceof PoseQualityError ? describePoseFailure(e) : (e as Error).message;
       } finally {
         state.busy = false;
         render();
@@ -616,6 +616,7 @@ function render(): void {
         ${state.busy ? 'Working…' : 'Create account'}
       </button>
       <button id="a-signin" class="link">I already have an account</button>
+      <button id="a-demo" class="link">Judging Slip? Use the demo account</button>
       <p class="step-count">Step 1 of 3</p>
     `;
 
@@ -644,6 +645,14 @@ function render(): void {
     // should be able to come back and finish rather than be told the email is
     // taken and left there.
     section.querySelector<HTMLButtonElement>('#a-signin')!.onclick = () => submit('sign-in');
+
+    // The seeded judge account, one click away. A judge should never have to
+    // dig through a README to see the product work.
+    section.querySelector<HTMLButtonElement>('#a-demo')!.onclick = () => {
+      emailEl.value = 'judge@slip.demo';
+      passwordEl.value = 'TryItOn2026!';
+      submit('sign-in');
+    };
   }
 
   if (state.step === 'photo') {

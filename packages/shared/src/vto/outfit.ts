@@ -65,9 +65,7 @@ export interface OutfitItem {
   label?: string;
 }
 
-export type OutfitPlan =
-  | { ok: true; ordered: OutfitItem[] }
-  | { ok: false; reason: string };
+export type OutfitPlan = { ok: true; ordered: OutfitItem[] } | { ok: false; reason: string };
 
 /** How many garments may be chained in one outfit. */
 export const MAX_OUTFIT_ITEMS = 4;

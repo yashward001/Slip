@@ -5,13 +5,15 @@ import {
   type OutfitRunResponse,
 } from '@slip/shared';
 import { api } from '../lib/api.js';
+import { CartMasthead, StoreBag } from '../ui/StoreBag.js';
+import { VERDICT_LABEL } from '../ui/FitDial.js';
 
 /**
  * The universal cart.
  *
- * Grouped by retailer, with the span stated explicitly at the top. A flat list
- * of garments looks like any other wishlist — "3 stores, one cart" is the one
- * line that says what this actually is, so it leads.
+ * The cross-store claim is carried visually: each retailer's slice is a paper
+ * shopping bag with its own accent and monogram, stacked in one place under a
+ * masthead of overlapping store dots. Three bags, one cart — no caption.
  */
 export function CartView({ accessToken }: { accessToken: string }) {
   const [cart, setCart] = useState<CartListResponse | null>(null);
@@ -133,48 +135,69 @@ export function CartView({ accessToken }: { accessToken: string }) {
     }
   }
 
-  if (loading) return <p className="muted">Loading your cart…</p>;
-  if (error) return <p className="error">{error}</p>;
+  if (loading) {
+    return (
+      <div className="empty">
+        <div className="skeleton" style={{ width: 180, margin: '0 auto 10px' }} />
+        <div className="skeleton" style={{ width: 120, margin: '0 auto' }} />
+      </div>
+    );
+  }
+  if (error) return <p className="note note--error">{error}</p>;
   if (!cart || cart.items.length === 0) {
     return (
-      <p className="muted">
-        Nothing saved yet. Try something on, pick a size, and save it — items from every store end
-        up here together.
-      </p>
+      <div className="empty">
+        <span className="empty-art" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+            <path
+              d="M8 12 h18 l-2 16 a3 3 0 0 1 -3 3 h-8 a3 3 0 0 1 -3 -3 Z"
+              stroke="var(--berry)"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+              fill="var(--berry-tint)"
+            />
+            <path
+              d="M12 12 v-3 a5 5 0 0 1 10 0 v3"
+              stroke="var(--berry)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
+        <h2 className="empty-title">Your bags are empty</h2>
+        <p className="empty-copy">
+          Try something on, pick a size, and save it — items from every store end up here together.
+        </p>
+      </div>
     );
   }
 
+  const stores = cart.groups.map((group) => group.retailer);
+
   return (
     <section>
-      <h3>
-        {cart.items.length} {cart.items.length === 1 ? 'item' : 'items'} · {cart.retailerCount}{' '}
-        {cart.retailerCount === 1 ? 'store' : 'stores'}
-      </h3>
+      <CartMasthead stores={stores} itemCount={cart.items.length} />
 
       {/*
-        The cross-shop try-on. Sits above the groups because it acts on a
-        selection spanning all of them.
-
-        Shown whenever there is more than one item, not only once something is
-        ticked. Gating it on a selection meant the checkboxes were the only
-        clue the feature existed: an unlabelled square beside each row,
-        explaining nothing, enabling something invisible.
+        The cross-shop try-on. Sits above the bags because it acts on a
+        selection spanning all of them, and it shows whenever there is more
+        than one item — the ticks alone would never explain themselves.
       */}
       {cart.items.length > 1 && (
-        <section className="outfit">
-          <h4>
+        <div className="outfit-card" style={{ marginBottom: 16 }}>
+          <h4 className="outfit-title">
             {selected.size > 0
               ? `Try on ${selected.size} ${selected.size === 1 ? 'item' : 'items'} together`
-              : 'Try several on at once'}
+              : 'Wear them together'}
           </h4>
 
           {selected.size === 0 ? (
-            <p className="muted">
-              Tick the items you want to see worn together — a shirt from one shop under a jacket
-              from another. Slip renders them in the order they&apos;d be worn.
+            <p className="note">
+              Tick items from any bags — a shirt from one shop under a jacket from another — and
+              Slip renders them in the order they&apos;d be worn.
             </p>
           ) : (
-            <p className="muted">
+            <p className="note">
               Each garment is rendered in turn and layered onto the last, so this takes a few
               seconds per item.
             </p>
@@ -182,16 +205,17 @@ export function CartView({ accessToken }: { accessToken: string }) {
 
           <button
             type="button"
+            className="btn btn--primary"
             onClick={() => void tryOnTogether()}
             disabled={selected.size === 0 || outfit?.status === 'processing'}
           >
             {outfit?.status === 'processing'
-              ? `Rendering ${outfit.completed + 1} of ${outfit.steps.length}…`
+              ? `Dressing ${outfit.completed + 1} of ${outfit.steps.length}…`
               : 'Try these on together'}
           </button>
 
           {selected.size > 0 && (
-            <button type="button" className="link" onClick={() => setSelected(new Set())}>
+            <button type="button" className="btn--ghost" onClick={() => setSelected(new Set())}>
               Clear selection
             </button>
           )}
@@ -214,75 +238,99 @@ export function CartView({ accessToken }: { accessToken: string }) {
           )}
 
           {outfit?.result && (
-            <img className="tryon" src={outfit.result.url} alt="Everything worn together" />
+            <figure className="polaroid">
+              <div className="polaroid-window">
+                <img
+                  className="polaroid-after"
+                  src={outfit.result.url}
+                  alt="Everything worn together"
+                />
+              </div>
+              <figcaption className="polaroid-caption">
+                <span className="polaroid-caption-main">Worn together</span>
+                <span className="polaroid-caption-store">
+                  {outfit.completed} of {outfit.steps.length}
+                </span>
+              </figcaption>
+            </figure>
           )}
 
           {/*
             A partial image is worth showing: the garments before the failure
             were rendered and paid for.
           */}
-          {outfitError && <p className="error">{outfitError}</p>}
-        </section>
+          {outfitError && <p className="note note--error">{outfitError}</p>}
+        </div>
       )}
 
       {cart.groups.map((group) => (
-        <div key={group.retailer} className="retailer-group">
-          <h4>
-            {group.label}
-            {group.subtotal !== null && (
-              <span className="muted">
-                {' '}
-                · {group.subtotal.toFixed(2)} {group.currency ?? ''}
-              </span>
-            )}
-          </h4>
-
-          <ul className="cart-items">
-            {group.items.map((item) => (
-              <li key={item.id}>
-                {/*
-                  Selection lives on the item itself: the point of the cart is
-                  that it spans shops, so an outfit is assembled by ticking
-                  across groups rather than within one.
-                */}
-                <input
-                  type="checkbox"
-                  className="pick"
-                  checked={selected.has(item.id)}
-                  onChange={() => toggle(item.id)}
-                  aria-label={`Include ${item.product.title} in the outfit`}
-                />
-                {item.tryOnImageUrl && (
-                  <img className="cart-thumb" src={item.tryOnImageUrl} alt="" />
-                )}
-                <div className="cart-item-body">
-                  <a href={item.product.productUrl} target="_blank" rel="noreferrer">
-                    {item.product.title}
-                  </a>
-                  <p className="muted">
-                    {item.selectedSize}
-                    {item.fitEstimate && ` · ${item.fitEstimate.verdict}`}
-                  </p>
-                  <div className="sizes">
-                    {item.product.availableSizes.map((size) => (
-                      <button
-                        key={size}
-                        type="button"
-                        className={size === item.selectedSize ? 'size selected' : 'size'}
-                        onClick={() => void changeSize(item.id, size)}
-                      >
-                        {size}
-                      </button>
-                    ))}
-                  </div>
+        <StoreBag
+          key={group.retailer}
+          retailer={group.retailer}
+          label={group.label}
+          itemCount={group.items.length}
+          subtotal={
+            group.subtotal !== null
+              ? `${group.subtotal.toFixed(2)} ${group.currency ?? ''}`.trim()
+              : null
+          }
+        >
+          {group.items.map((item) => (
+            <div key={item.id} className="bag-item">
+              {/*
+                Selection lives on the item itself: the point of the cart is
+                that it spans shops, so an outfit is assembled by ticking
+                across bags rather than within one.
+              */}
+              <input
+                type="checkbox"
+                className="pick"
+                checked={selected.has(item.id)}
+                onChange={() => toggle(item.id)}
+                aria-label={`Include ${item.product.title} in the outfit`}
+              />
+              {item.tryOnImageUrl && <img className="bag-thumb" src={item.tryOnImageUrl} alt="" />}
+              <div className="bag-item-body">
+                <a
+                  className="bag-item-title"
+                  href={item.product.productUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {item.product.title}
+                </a>
+                <p className="bag-item-meta">
+                  <span className="size-chip">{item.selectedSize}</span>
+                  {item.fitEstimate && ` · ${VERDICT_LABEL[item.fitEstimate.verdict]}`}
+                </p>
+                <div className="chips" style={{ marginTop: 6 }}>
+                  {item.product.availableSizes.map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      className={
+                        size === item.selectedSize
+                          ? 'chip chip--selected chip--small'
+                          : 'chip chip--small'
+                      }
+                      onClick={() => void changeSize(item.id, size)}
+                    >
+                      {size}
+                    </button>
+                  ))}
                 </div>
-                <button type="button" onClick={() => void remove(item.id)} aria-label="Remove">
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+              </div>
+              <button
+                type="button"
+                className="bag-remove"
+                onClick={() => void remove(item.id)}
+                aria-label={`Remove ${item.product.title}`}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </StoreBag>
       ))}
     </section>
   );

@@ -209,9 +209,7 @@ async function execute(
       run.error = {
         code: isImage ? 'error_download_image' : 'unknown',
         message: (e as Error).message,
-        userMessage: isImage
-          ? `${step.label}: ${e.userMessage}`
-          : (e as Error).message,
+        userMessage: isImage ? `${step.label}: ${e.userMessage}` : (e as Error).message,
         retryable: isImage ? e.retryable : true,
       };
 

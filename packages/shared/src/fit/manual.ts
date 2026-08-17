@@ -115,10 +115,7 @@ export function measurementsFromManual(input: ManualMeasurementsInput): {
   const estimatedFields: (keyof BodyMeasurements)[] = [];
 
   /** Take what was given, or fall back to a proportion of height. */
-  const orEstimate = (
-    field: keyof typeof HEIGHT_RATIO,
-    supplied: number | undefined,
-  ): number => {
+  const orEstimate = (field: keyof typeof HEIGHT_RATIO, supplied: number | undefined): number => {
     if (supplied !== undefined) return supplied;
     estimatedFields.push(field);
     return heightCm * HEIGHT_RATIO[field];

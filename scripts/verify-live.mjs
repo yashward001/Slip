@@ -402,7 +402,10 @@ if (manualId) {
 
   const rejected = await req(
     `/body-profile/${manualId}/portrait`,
-    { method: 'PUT', body: JSON.stringify({ tryOnPortraitDataUrl: 'data:text/plain;base64,aGk=' }) },
+    {
+      method: 'PUT',
+      body: JSON.stringify({ tryOnPortraitDataUrl: 'data:text/plain;base64,aGk=' }),
+    },
     token,
   );
   check('a non-image is refused', rejected.status === 400, `got ${rejected.status}`);
@@ -423,9 +426,8 @@ section('Garment image — re-hosted so YouCam can fetch it');
  * image ourselves and hand YouCam a URL on our own public bucket.
  */
 {
-  const { fetchableGarmentUrl } = await import(
-    '../packages/backend/dist/services/garment-image.js'
-  );
+  const { fetchableGarmentUrl } =
+    await import('../packages/backend/dist/services/garment-image.js');
 
   // Any image we can already serve works as a stand-in for a retailer's CDN.
   const { data: withPortrait } = await admin
@@ -441,7 +443,11 @@ section('Garment image — re-hosted so YouCam can fetch it');
       .getPublicUrl(withPortrait.portrait_path).data.publicUrl;
 
     const hosted = await fetchableGarmentUrl(source, 'https://www.zara.com/sg/en/x.html');
-    check('a garment image is re-hosted onto our own bucket', hosted.includes('/garments/'), hosted);
+    check(
+      'a garment image is re-hosted onto our own bucket',
+      hosted.includes('/garments/'),
+      hosted,
+    );
 
     const readable = await fetch(hosted);
     check(
@@ -479,11 +485,15 @@ section('Outfit try-on — validation before any credit is spent');
  */
 {
   const outfit = (items) =>
-    req('/vto/outfit', {
-      method: 'POST',
-      // Rejected before any profile lookup, so the id is irrelevant here.
-      body: JSON.stringify({ bodyProfileId: '11111111-1111-1111-1111-111111111111', items }),
-    }, token);
+    req(
+      '/vto/outfit',
+      {
+        method: 'POST',
+        // Rejected before any profile lookup, so the id is irrelevant here.
+        body: JSON.stringify({ bodyProfileId: '11111111-1111-1111-1111-111111111111', items }),
+      },
+      token,
+    );
 
   const garment = (id, garmentCategory) => ({
     id,
@@ -499,10 +509,18 @@ section('Outfit try-on — validation before any credit is spent');
   );
 
   const withFullBody = await outfit([garment('dress', 'full_body'), garment('coat', 'outerwear')]);
-  check('a full outfit cannot be combined', withFullBody.status === 400, `got ${withFullBody.status}`);
+  check(
+    'a full outfit cannot be combined',
+    withFullBody.status === 400,
+    `got ${withFullBody.status}`,
+  );
 
   const uncategorised = await outfit([garment('mystery', 'auto'), garment('jeans', 'lower_body')]);
-  check('an uncategorised garment is refused', uncategorised.status === 400, `got ${uncategorised.status}`);
+  check(
+    'an uncategorised garment is refused',
+    uncategorised.status === 400,
+    `got ${uncategorised.status}`,
+  );
 
   const tooMany = await outfit([
     garment('a', 'lower_body'),
@@ -513,20 +531,28 @@ section('Outfit try-on — validation before any credit is spent');
   ]);
   check('more than the cap is refused', tooMany.status === 400, `got ${tooMany.status}`);
 
-  const unknownProfile = await req('/vto/outfit', {
-    method: 'POST',
-    body: JSON.stringify({
-      bodyProfileId: '00000000-0000-0000-0000-000000000000',
-      items: [garment('tee', 'upper_body')],
-    }),
-  }, token);
+  const unknownProfile = await req(
+    '/vto/outfit',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        bodyProfileId: '00000000-0000-0000-0000-000000000000',
+        items: [garment('tee', 'upper_body')],
+      }),
+    },
+    token,
+  );
   check(
     'an unknown body profile 404s rather than starting a chain',
     unknownProfile.status === 404,
     `got ${unknownProfile.status}`,
   );
 
-  const missingRun = await req('/vto/outfit/00000000-0000-0000-0000-000000000000', undefined, token);
+  const missingRun = await req(
+    '/vto/outfit/00000000-0000-0000-0000-000000000000',
+    undefined,
+    token,
+  );
   check('polling an unknown run 404s', missingRun.status === 404, `got ${missingRun.status}`);
 }
 
@@ -577,7 +603,9 @@ check(
       'Access-Control-Request-Method': 'GET',
       'Access-Control-Request-Headers': 'authorization',
     },
-  }).then((r) => (r.headers.get('access-control-allow-headers') ?? '').toLowerCase().includes('authorization')),
+  }).then((r) =>
+    (r.headers.get('access-control-allow-headers') ?? '').toLowerCase().includes('authorization'),
+  ),
   'every authed call from the panel would fail',
 );
 
@@ -673,7 +701,11 @@ section('GET /body-profile/me — measurements follow the account, not the brows
  * prompt as though they had never measured themselves.
  */
 const mine = await req('/body-profile/me', undefined, token);
-check('returns the account profile', mine.status === 200 && mine.body?.profile, `got ${mine.status}`);
+check(
+  'returns the account profile',
+  mine.status === 200 && mine.body?.profile,
+  `got ${mine.status}`,
+);
 
 if (mine.body?.profile) {
   const me = mine.body.profile;
@@ -885,11 +917,14 @@ console.log(
  * test's own bug and not the product's. A dependent check that runs without
  * its precondition does not report a second problem; it hides the first.
  */
-const skipDependent = (name) =>
-  bad(name, 'skipped — the cart POST it depends on did not succeed');
+const skipDependent = (name) => bad(name, 'skipped — the cart POST it depends on did not succeed');
 
 const patched = itemId
-  ? await req('/cart/' + itemId, { method: 'PATCH', body: JSON.stringify({ selectedSize: 'L' }) }, token)
+  ? await req(
+      '/cart/' + itemId,
+      { method: 'PATCH', body: JSON.stringify({ selectedSize: 'L' }) },
+      token,
+    )
   : null;
 if (!itemId) skipDependent('PATCH /cart/:id updates the size');
 else

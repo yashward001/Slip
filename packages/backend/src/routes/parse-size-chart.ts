@@ -35,11 +35,7 @@ const parseRequestSchema = z.object({
 parseSizeChartRoute.post('/', async (c) => {
   const parsed = parseRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return badRequest(
-      c,
-      'invalid_parse_request',
-      describeValidationFailure(parsed.error),
-    );
+    return badRequest(c, 'invalid_parse_request', describeValidationFailure(parsed.error));
   }
 
   try {

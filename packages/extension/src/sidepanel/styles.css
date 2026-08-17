@@ -1,48 +1,15 @@
-/* Scaffold styling only — enough structure to read the flow, no design yet. */
+/**
+ * Panel-specific styles. The design system lives in @slip/shared design
+ * tokens + ../ui/ui.css — this file only keeps the boot/fatal classes that
+ * index.html and main.tsx reference before React mounts.
+ */
 
-:root {
-  color-scheme: light dark;
-  font-family:
-    system-ui,
-    -apple-system,
-    sans-serif;
-  font-size: 14px;
-}
-
-body {
-  margin: 0;
-}
-
+/* The static boot fallback and self-reported fatal errors. */
 .slip {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-h1 {
-  font-size: 1.1rem;
-  margin: 0;
-  letter-spacing: -0.01em;
-}
-
-h2 {
-  font-size: 1rem;
-  margin: 0 0 4px;
-}
-
-h3 {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  opacity: 0.6;
-  margin: 0 0 8px;
-}
-
-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 16px;
 }
 
 .muted {
@@ -51,142 +18,8 @@ section {
   line-height: 1.5;
 }
 
-.sizes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-button {
-  font: inherit;
-  padding: 8px 12px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.size.selected {
-  background: currentColor;
-}
-
-.size.selected::after {
-  content: '';
-}
-
-ul {
-  margin: 0;
-  padding-left: 18px;
-  line-height: 1.6;
-}
-
-.tryon {
-  width: 100%;
-  border-radius: 8px;
-}
-
-.error {
-  color: #c0392b;
-  margin: 0;
-}
-
-.scan {
-  width: 100%;
-  height: 70vh;
-  border: 0;
-  border-radius: 10px;
-}
-
-.caveat {
-  margin: 0;
-  font-size: 0.85rem;
-  opacity: 0.75;
-  line-height: 1.5;
-  border-left: 2px solid currentColor;
-  padding-left: 10px;
-}
-
-.slip-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.slip-header nav {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.tab {
-  padding: 5px 10px;
-  font-size: 0.85rem;
-  border-radius: 6px;
-  opacity: 0.6;
-}
-
-.tab.active {
-  opacity: 1;
-  font-weight: 600;
-}
-
-.link {
-  border: 0;
-  padding: 0;
-  text-decoration: underline;
-  font-size: 0.85rem;
-  opacity: 0.7;
-}
-
-.retailer-group {
-  margin-top: 16px;
-}
-
-.retailer-group h4 {
-  font-size: 0.9rem;
-  margin: 0 0 8px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid currentColor;
-}
-
-.cart-items {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.cart-items li {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.cart-item-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cart-thumb {
-  width: 52px;
-  height: 68px;
-  object-fit: cover;
-  border-radius: 6px;
-}
-
 /* Fatal-error report. Monospace and wrapped so a stack trace stays readable
-   in a panel only ~350px wide. */
+   in a panel only ~380px wide. */
 .fatal {
   white-space: pre-wrap;
   word-break: break-word;
@@ -196,88 +29,8 @@ ul {
   margin: 0;
   padding: 10px;
   border-radius: 6px;
-  border: 1px solid #c0392b;
-  color: #c0392b;
+  border: 1px solid var(--verdict-off, #c0392b);
+  color: var(--verdict-off, #c0392b);
   max-height: 60vh;
   overflow: auto;
-}
-
-/* The file input itself is hidden; the label is the control. A styled label is
-   the only way to get a consistent-looking file picker across platforms. */
-.portrait-picker input[type='file'] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.portrait-picker span {
-  display: block;
-  padding: 8px 12px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  text-align: center;
-  cursor: pointer;
-}
-
-.portrait-picker:has(input:disabled) span {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.portrait {
-  width: 72px;
-  height: 96px;
-  object-fit: cover;
-  border-radius: 8px;
-  align-self: flex-start;
-}
-
-.profile-summary {
-  padding-bottom: 12px;
-  border-bottom: 1px solid currentColor;
-}
-
-input {
-  font: inherit;
-  padding: 8px 10px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-}
-
-/* Outfit builder ---------------------------------------------------------- */
-
-.pick {
-  margin-top: 4px;
-  accent-color: currentColor;
-}
-
-.outfit {
-  padding: 12px;
-  border: 1px solid currentColor;
-  border-radius: 8px;
-  gap: 10px;
-}
-
-.outfit h4 {
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-.outfit-steps {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 0.85rem;
-  line-height: 1.7;
-}
-
-.outfit-steps .step-pending {
-  opacity: 0.5;
-}
-
-.outfit-steps .step-failed {
-  color: #c0392b;
 }
