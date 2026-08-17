@@ -154,7 +154,11 @@ async function execute(
     try {
       // Same reason as the single-garment path: retailers block third-party
       // fetches of their CDN, so YouCam gets a URL on our bucket instead.
-      const garmentUrl = await fetchableGarmentUrl(item.garmentImageUrl, item.productUrl);
+      const garmentUrl = await fetchableGarmentUrl(
+        item.garmentImageUrl,
+        item.productUrl,
+        item.alternateImageUrls ?? [],
+      );
 
       const taskId = await createTryOnTask({
         personFileId,
@@ -199,16 +203,16 @@ async function execute(
       step.status = 'failed';
       run.status = 'failed';
 
-      const message =
-        e instanceof GarmentImageError
-          ? `We couldn't fetch the image for the ${step.label}.`
-          : (e as Error).message;
-
+      // Say what actually happened. "Try again" is wrong when a retailer has
+      // refused us outright, and that is the common case here.
+      const isImage = e instanceof GarmentImageError;
       run.error = {
-        code: e instanceof GarmentImageError ? 'error_download_image' : 'unknown',
+        code: isImage ? 'error_download_image' : 'unknown',
         message: (e as Error).message,
-        userMessage: message,
-        retryable: true,
+        userMessage: isImage
+          ? `${step.label}: ${e.userMessage}`
+          : (e as Error).message,
+        retryable: isImage ? e.retryable : true,
       };
 
       if (lastResultUrl) run.result = await persistTryOnResult(lastResultUrl, run.userId);

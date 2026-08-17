@@ -59,6 +59,8 @@ export interface OutfitItem {
   garmentImageUrl: string;
   /** The page it came from. Used as a Referer when fetching the image. */
   productUrl?: string;
+  /** Siblings to fall back to when the chosen image cannot be fetched. */
+  alternateImageUrls?: string[];
   /** For display in progress and errors. */
   label?: string;
 }

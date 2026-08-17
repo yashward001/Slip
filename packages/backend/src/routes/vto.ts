@@ -31,6 +31,12 @@ const vtoRequestSchema = z.object({
   garmentImageUrl: z.string().url(),
   /** The page the user is on. Sent as Referer when we fetch the image. */
   productUrl: z.string().url().optional(),
+  /**
+   * Other images from the same product, tried in order if the chosen one
+   * cannot be fetched. A retailer serving one asset badly is common; serving
+   * every asset badly is not.
+   */
+  alternateImageUrls: z.array(z.string().url()).max(6).optional(),
   modelWornImageUrl: z.string().url().nullable().optional(),
   garmentCategory: z.enum(GARMENT_CATEGORIES),
   retailerId: z.string().optional(),
@@ -43,8 +49,14 @@ vtoRoute.post('/', async (c) => {
     return badRequest(c, 'invalid_vto_request', describeValidationFailure(parsed.error));
   }
 
-  const { bodyProfileId, garmentImageUrl, modelWornImageUrl, garmentCategory, productUrl } =
-    parsed.data;
+  const {
+    bodyProfileId,
+    garmentImageUrl,
+    modelWornImageUrl,
+    garmentCategory,
+    productUrl,
+    alternateImageUrls,
+  } = parsed.data;
 
   // --- Pick the reference image BEFORE spending anything -----------------
   // Lower-body try-on needs a worn outfit, not a flat product shot. Catching
@@ -126,14 +138,34 @@ vtoRoute.post('/', async (c) => {
      */
     let garmentUrl: string;
     try {
-      garmentUrl = await fetchableGarmentUrl(reference.url, productUrl);
+      garmentUrl = await fetchableGarmentUrl(
+        reference.url,
+        productUrl,
+        // Fall back through the product's other images. The chosen one is the
+        // best candidate, not the only one, and a retailer that refuses a
+        // single asset will usually serve its siblings.
+        (alternateImageUrls ?? []).filter((url) => url !== reference.url),
+      );
     } catch (e) {
       if (e instanceof GarmentImageError) {
         const body: VtoResponse = {
           taskId: '',
           status: 'failed',
           result: null,
-          error: toTryOnError('error_download_image', e.message),
+          /**
+           * Our own diagnosis, not the vendor's generic line.
+           *
+           * `toTryOnError` replaces the message with a table entry that reads
+           * "try again in a moment" — actively wrong when a retailer has
+           * refused us outright, which will still be true in a moment. We know
+           * exactly what happened here, so say it.
+           */
+          error: {
+            code: 'error_download_image',
+            message: e.message,
+            userMessage: e.userMessage,
+            retryable: e.retryable,
+          },
         };
         return c.json(body, 422);
       }
@@ -199,6 +231,7 @@ const outfitSchema = z.object({
         garmentImageUrl: z.string().url(),
         garmentCategory: z.enum(GARMENT_CATEGORIES),
         productUrl: z.string().url().optional(),
+        alternateImageUrls: z.array(z.string().url()).max(6).optional(),
         label: z.string().optional(),
       }),
     )

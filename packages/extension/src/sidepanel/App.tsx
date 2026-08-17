@@ -245,6 +245,9 @@ export function App() {
         garmentCategory: category,
         // Lets the backend send a truthful Referer when it fetches the image.
         ...(product.productUrl ? { productUrl: product.productUrl } : {}),
+        // Siblings to fall back to. Retailers serve assets inconsistently, and
+        // the best-ranked image is not necessarily the fetchable one.
+        alternateImageUrls: product.imageUrls.slice(0, 6),
       });
 
       let state = started;

@@ -51,12 +51,33 @@ let userB: TestUser;
 let itemAId: string;
 
 async function createUser(email: string): Promise<TestUser> {
-  const { data, error } = await admin.auth.admin.createUser({
+  let { data, error } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
   });
-  if (error || !data.user) throw new Error(`Could not create ${email}: ${error?.message}`);
+  /**
+   * One retry on a network failure.
+   *
+   * Reaching Supabase from here fails intermittently, and a suite that reports
+   * broken row-level security because a socket dropped is a suite people learn
+   * to ignore. Only transport errors are retried — anything Supabase actually
+   * refused is reported as-is.
+   */
+  if (error && /fetch failed|ECONNRESET|ETIMEDOUT/i.test(error.message)) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    ({ data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }));
+  }
+
+  if (error || !data.user) {
+    // `fetch failed` here is the network, not RLS. Saying so saves the next
+    // person reading this from auditing policies that are fine.
+    const network = /fetch failed|ECONNRESET|ETIMEDOUT/i.test(error?.message ?? '');
+    throw new Error(
+      `Could not create ${email}: ${error?.message}` +
+        (network ? ' — this is a network failure reaching Supabase, not an RLS problem.' : ''),
+    );
+  }
 
   const client = createClient(url!, anonKey!, {
     auth: { persistSession: false, autoRefreshToken: false },

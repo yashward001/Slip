@@ -50,6 +50,28 @@ export class GarmentImageError extends Error {
     super(message);
     this.name = 'GarmentImageError';
   }
+
+  /**
+   * What to tell the user, distinguishing the two cases that matter.
+   *
+   * A refusal will still be a refusal in a minute, so offering "try again"
+   * wastes their time and hides the real situation: this retailer will not
+   * serve us this image. A timeout or a 5xx genuinely might resolve.
+   */
+  get userMessage(): string {
+    if (this.status === 403 || this.status === 401) {
+      return "This retailer won't allow its product image to be used for a try-on. Nothing to retry — it's blocked at their end.";
+    }
+    if (this.status === 404) {
+      return 'That product image is no longer available at the retailer.';
+    }
+    return `We couldn't fetch the product image. ${this.message}`;
+  }
+
+  get retryable(): boolean {
+    // Only a transport failure or a server-side error is worth repeating.
+    return this.status === undefined || this.status >= 500;
+  }
 }
 
 function objectPathFor(sourceUrl: string, contentType: string): string {
@@ -117,11 +139,39 @@ async function download(
 export async function fetchableGarmentUrl(
   sourceUrl: string,
   refererUrl?: string,
+  alternates: string[] = [],
 ): Promise<string> {
   if (!isConfigured()) return sourceUrl;
 
-  const { bytes, contentType } = await download(sourceUrl, refererUrl);
-  const objectPath = objectPathFor(sourceUrl, contentType);
+  /**
+   * Try the chosen image, then its siblings.
+   *
+   * Retailers serve assets inconsistently — one path 403s while the next is
+   * public, and which one the extractor ranked highest is unrelated to which
+   * one is fetchable. Falling through costs a request and saves the try-on.
+   */
+  let lastError: GarmentImageError | null = null;
+  let downloaded: { bytes: ArrayBuffer; contentType: string } | null = null;
+  let usedUrl = sourceUrl;
+
+  for (const candidate of [sourceUrl, ...alternates]) {
+    try {
+      downloaded = await download(candidate, refererUrl);
+      usedUrl = candidate;
+      if (candidate !== sourceUrl) {
+        console.warn(`[slip/garment] ${sourceUrl} was unusable; fell back to ${candidate}`);
+      }
+      break;
+    } catch (e) {
+      lastError = e instanceof GarmentImageError ? e : new GarmentImageError((e as Error).message);
+      console.warn(`[slip/garment] could not fetch ${candidate}: ${lastError.message}`);
+    }
+  }
+
+  if (!downloaded) throw lastError ?? new GarmentImageError('No product image could be fetched.');
+
+  const { bytes, contentType } = downloaded;
+  const objectPath = objectPathFor(usedUrl, contentType);
   const bucket = getSupabase().storage.from(env.SUPABASE_STORAGE_BUCKET);
 
   // upsert, so a re-run after a partial failure repairs itself rather than

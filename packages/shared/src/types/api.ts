@@ -85,6 +85,14 @@ export interface VtoRequest {
   garmentCategory: GarmentCategory;
   /** `RetailerAdapter.id`, for diagnostics and per-brand tuning. */
   retailerId?: string;
+  /** The page being viewed, sent as Referer when fetching the garment image. */
+  productUrl?: string;
+  /**
+   * Other images from the same product, tried in order if the chosen one
+   * cannot be fetched. Retailers serve assets inconsistently, and the
+   * best-ranked image is not necessarily the one they will hand over.
+   */
+  alternateImageUrls?: string[];
 }
 
 /**

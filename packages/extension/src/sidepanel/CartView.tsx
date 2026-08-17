@@ -91,6 +91,7 @@ export function CartView({ accessToken }: { accessToken: string }) {
         // blazer with no published chart would otherwise be uncombinable.
         garmentCategory: garmentCategoryForProduct(item.product),
         productUrl: item.product.productUrl,
+        alternateImageUrls: item.product.imageUrls.slice(0, 6),
         label: item.product.title,
       }));
 
