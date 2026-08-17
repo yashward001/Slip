@@ -330,11 +330,31 @@ export function isFileRefValid(fileId: string | null, expiresAt: string | null):
  * through). Mixing an id on one side with a URL on the other is explicitly
  * supported, and is the whole point of the design here.
  */
+/**
+ * What the vendor is actually told a garment is.
+ *
+ * `outerwear` is a category Slip needs and the task endpoint rejects. A chain
+ * that had just rendered a shirt failed on the blazer with "garment_category
+ * is not one of the accepted values" — the same request shape that had
+ * succeeded a step earlier, differing only here. The type comment in
+ * `types/vto.ts` says the reference spec spells it in full; the endpoint
+ * disagrees, and the endpoint is the authority.
+ *
+ * Mapping it to `upper_body` loses nothing. Layering is produced by the chain,
+ * not by this field: each step renders its garment onto the image the previous
+ * step returned, so a blazer sent as `upper_body` still lands on a person
+ * already wearing the shirt. The distinction matters to our ordering, which
+ * keeps using `outerwear`, and not to the vendor.
+ */
+export function vendorCategory(category: GarmentCategory): string {
+  return category === 'outerwear' ? 'upper_body' : category;
+}
+
 export async function createTryOnTask(input: CreateTryOnInput): Promise<string> {
   const body: Record<string, unknown> = {
     src_file_id: input.personFileId,
     ref_file_url: input.garmentImageUrl,
-    garment_category: input.garmentCategory,
+    garment_category: vendorCategory(input.garmentCategory),
   };
 
   // Only send when set — it affects full_body and lower_body only, and the
@@ -350,6 +370,13 @@ export async function createTryOnTask(input: CreateTryOnInput): Promise<string> 
 
   const taskId = response.data?.task_id;
   if (!taskId) {
+    /**
+     * Log what we sent. The vendor's rejection lists three possible causes at
+     * once — a missing src, a bad category, a missing ref — and says nothing
+     * about which applied, so the request is the only way to tell them apart.
+     * No secret is in this body; the key travels in the Authorization header.
+     */
+    console.warn(`[slip/youcam] task rejected. Request body: ${JSON.stringify(body)}`);
     throw youCamError(
       response.error_code ?? 'unknown_internal_error',
       `Task creation returned no task_id: ${JSON.stringify(response).slice(0, 300)}`,

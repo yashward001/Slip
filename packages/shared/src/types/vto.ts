@@ -9,9 +9,15 @@
 /**
  * Garment category, as accepted by the VTO task endpoint.
  *
- * Note `outerwear`, not `outer` — the reference spec spells it in full.
  * `auto` is our default unless an adapter is confident, since a wrong category
  * produces `error_apply_region_mismatch` after we have already spent a credit.
+ *
+ * `outerwear` is ours, not the vendor's. The task endpoint rejects it with
+ * "garment_category is not one of the accepted values", so the backend maps it
+ * to `upper_body` on the way out — see `vendorCategory` in services/youcam.ts.
+ * It is kept here because layering order depends on it: a blazer has to be
+ * rendered after the shirt it goes over, and that is a distinction this type
+ * has to be able to make even though the vendor cannot.
  */
 export type GarmentCategory =
   'full_body' | 'upper_body' | 'lower_body' | 'shoes' | 'outerwear' | 'auto';
